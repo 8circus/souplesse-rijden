@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KICKR-test</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--text:#e8eaf0;--muted:#9aa3b2;--acc:#4da3ff;--ok:#3fbf7f;--warn:#e6a23c;--bad:#e5534b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:12px 12px 48px}
+h1{font-size:20px;margin:4px 0 6px}
+h2{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.env{font-size:13px;color:var(--muted)}
+.env b{color:var(--text);font-weight:600}
+.ua{display:block;margin-top:4px;font-size:11px;opacity:.7;word-break:break-all}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row+.row{margin-top:8px}
+button{font:inherit;font-weight:600;color:var(--text);background:#232836;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-height:48px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.98)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#071223}
+button.big{flex:1;font-size:17px;min-height:58px}
+button.grow{flex:1}
+.chip{display:inline-block;font-size:12px;padding:3px 9px;border-radius:999px;background:#232836;color:var(--muted)}
+.chip.ok{background:rgba(63,191,127,.15);color:var(--ok)}
+.chip.bad{background:rgba(229,83,75,.15);color:var(--bad)}
+.live{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.live>div{background:#11141a;border-radius:10px;padding:8px 2px}
+.live .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.live .l{font-size:11px;color:var(--muted)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;min-height:42px;padding:8px}
+.tabs button[aria-selected="true"]{background:var(--acc);color:#071223;border-color:var(--acc)}
+[hidden]{display:none!important}
+.step{font-size:21px;font-weight:700}
+.clock{font-size:46px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.muted{color:var(--muted);font-size:13px}
+ol.steps{padding-left:22px;margin:10px 0 0;font-size:14px;color:var(--muted)}
+ol.steps li.cur{color:var(--text);font-weight:700}
+ol.steps li.done{opacity:.5}
+label.f{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+input[type=number]{font:inherit;width:96px;padding:8px;border-radius:10px;border:1px solid var(--line);background:#11141a;color:var(--text);text-align:right}
+label.t{display:flex;align-items:flex-start;gap:10px;margin:10px 0}
+label.t input{width:22px;height:22px;flex:none;margin:0}
+label.t small{display:block;color:var(--muted)}
+#log{font:12px/1.35 ui-monospace,Menlo,monospace;background:#0b0d11;border-radius:10px;padding:8px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+#log .e{color:var(--bad)} #log .w{color:var(--warn)} #log .o{color:var(--ok)}
+#logText{width:100%;height:160px;margin-top:8px;background:#0b0d11;color:var(--text);border:1px solid var(--line);border-radius:10px;font:12px ui-monospace,Menlo,monospace}
+.stats{font-size:13px;color:var(--muted);display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin-top:6px}
+.stats b{color:var(--text);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+ol.how{margin:0;padding-left:20px;font-size:14px}
+ol.how li{margin:3px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>KICKR-test</h1>
+<div class="card env" id="env">Omgeving controleren...</div>
+
+<div class="card">
+  <h2>Zo test je</h2>
+  <ol class="how">
+    <li>Open deze pagina in Bluefy. Sluit de Wahoo-app; op de Edge neem je enkel een rit op, zonder training. Vul onderaan je FTP in.</li>
+    <li>Verbind de KICKR en je hartslagmeter, trap rustig en tik op "Zet 150 W".</li>
+    <li>Probeer het tabblad Training (gaat zelf door, of sneller met Volgende) en daarna Hartslag.</li>
+    <li>Vergrendel tijdens de training eens 1 minuut je scherm, en ook eens met "Scherm wakker houden" aan.</li>
+    <li>Tik onderaan op "Kopieer logboek" en plak het in de chat.</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h2>Verbinden</h2>
+  <div class="row">
+    <button class="big primary" id="btnTrainer">Verbind KICKR</button>
+    <button class="big" id="btnHr">Verbind hartslag</button>
+  </div>
+  <div class="row">
+    <span class="chip" id="chipTrainer">KICKR: niet verbonden</span>
+    <span class="chip" id="chipHr">Hartslag: niet verbonden</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="live">
+    <div><div class="v" id="vPow">-</div><div class="l">Vermogen W</div></div>
+    <div><div class="v" id="vTgt">-</div><div class="l">Doel W</div></div>
+    <div><div class="v" id="vCad">-</div><div class="l">Cadans</div></div>
+    <div><div class="v" id="vHr">-</div><div class="l">Hartslag</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="vast" aria-selected="true">Vast</button>
+    <button role="tab" data-tab="training" aria-selected="false">Training</button>
+    <button role="tab" data-tab="hartslag" aria-selected="false">Hartslag</button>
+  </div>
+
+  <section class="panel" id="p-vast">
+    <div class="row">
+      <button class="big primary" id="btn150">Zet 150 W</button>
+      <button class="big" id="btnRelease">ERG los</button>
+    </div>
+    <div class="row">
+      <button class="grow" data-d="-10">-10</button>
+      <button class="grow" data-d="-5">-5</button>
+      <button class="grow" data-d="5">+5</button>
+      <button class="grow" data-d="10">+10</button>
+    </div>
+  </section>
+
+  <section class="panel" id="p-training" hidden>
+    <div class="step" id="tStep">Klaar om te starten</div>
+    <div class="clock" id="tClock">0:00</div>
+    <div class="muted" id="tNext">Korte testtraining van 11 minuten, op % van je FTP.</div>
+    <div class="row">
+      <button class="big primary" id="tStart">Start</button>
+      <button class="big" id="tNextBtn">Volgende (lap)</button>
+    </div>
+    <div class="row">
+      <button class="grow" id="tPlus">+1 min</button>
+      <button class="grow" id="tStop">Stop training</button>
+    </div>
+    <ol class="steps" id="tList"></ol>
+  </section>
+
+  <section class="panel" id="p-hartslag" hidden>
+    <label class="f">Doelhartslag (bpm) <input type="number" id="hTarget" value="130" inputmode="numeric"></label>
+    <label class="f">Startvermogen (W) <input type="number" id="hStart" value="140" inputmode="numeric"></label>
+    <label class="f">Minimum (W) <input type="number" id="hMin" value="105" inputmode="numeric"></label>
+    <label class="f">Maximum (W) <input type="number" id="hMax" value="175" inputmode="numeric"></label>
+    <div class="row">
+      <button class="big primary" id="hToggle">Start hartslagsturing</button>
+    </div>
+    <p class="muted" id="hInfo">Eerst 90 s inlopen. Daarna om de 30 s bijsturen met maximaal 8 W, naar het gemiddelde van de laatste 15 s. Ligt je hartslag meer dan 12 slagen te hoog, dan gaat er meteen 15 W af.</p>
+  </section>
+</div>
+
+<div class="card">
+  <h2>Instellingen en scherm</h2>
+  <label class="f">FTP (W) <input type="number" id="ftp" value="200" inputmode="numeric"></label>
+  <label class="t"><input type="checkbox" id="optWake"><span>Scherm wakker houden<small>Probeert eerst de Wake Lock van de browser, anders een onzichtbare video.</small></span></label>
+  <label class="t"><input type="checkbox" id="optAudio"><span>Stille audio laten spelen (experiment)<small>Test of de pagina blijft werken met vergrendeld scherm. Kan je muziek onderbreken.</small></span></label>
+  <label class="t"><input type="checkbox" id="optBeep" checked><span>Pieptonen bij een nieuwe stap<small>Niet hoorbaar als je iPhone op stil staat.</small></span></label>
+  <div class="stats">
+    <span>Pagina verborgen</span><b id="sHidden">0 keer, 0 s</b>
+    <span>Tikken tijdens verborgen</span><b id="sTicks">0</b>
+    <span>Bluetooth-berichten tijdens verborgen</span><b id="sBle">0</b>
+    <span>Langste stilte van de pagina</span><b id="sGap">0 s</b>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Logboek</h2>
+  <div id="log"></div>
+  <div class="row">
+    <button class="grow" id="btnCopy">Kopieer logboek</button>
+    <button id="btnClear">Wis</button>
+  </div>
+  <textarea id="logText" hidden readonly></textarea>
+</div>
+</main>
+
+<script>
+(function(){
+'use strict';
+var $ = function(id){ return document.getElementById(id); };
+function U(n){ return '0000' + n.toString(16).padStart(4,'0') + '-0000-1000-8000-00805f9b34fb'; }
+var UUID = {
+  ftms: U(0x1826), ibd: U(0x2AD2), ftmsCp: U(0x2AD9),
+  cps: U(0x1818), cpm: U(0x2A63), wahoo: 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b',
+  hrs: U(0x180D), hrm: U(0x2A37)
+};
+var FTMS_RES = {1:'ok', 2:'niet ondersteund', 3:'ongeldige waarde', 4:'mislukt', 5:'geen controle'};
+var TINY_MP4 = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMxbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlt0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHTbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAT5zdGJsAAAAtnN0c2QAAAAAAAAAAQAAAKZhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALGF2Y0MBQsAK/+EAFWdCwAraewEQAAADABAAAAMAQPEiagEABGjOD8gAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAKeAAACngAAAAYc3R0cwAAAAAAAAABAAAABAAAIAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAABAAAAAEAAAAkc3RzegAAAAAAAAAAAAAABAAAAoMAAAAJAAAACQAAAAkAAAAUc3RjbwAAAAAAAAABAAADYQAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNjAuMTYuMTAwAAAACGZyZWUAAAKmbWRhdAAAAm0GBf//adxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0xIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxIG1lPWhleCBzdWJtZT0yIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTAgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0wIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PTAgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTIgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAOZYiEBT///w9FAAE9/4AAAAAFQZogFPUAAAAFQZpAFPUAAAAFQZpgEvU=';
+
+/* ---------- logboek ---------- */
+var logLines = [];
+function log(msg, cls){
+  var ts = new Date().toTimeString().slice(0,8);
+  var line = ts + ' ' + msg + (document.hidden ? ' [verborgen]' : '');
+  logLines.push(line);
+  if (logLines.length > 2000) logLines.shift();
+  var box = $('log');
+  var div = document.createElement('div');
+  if (cls) div.className = cls;
+  div.textContent = line;
+  box.appendChild(div);
+  while (box.childNodes.length > 400) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function hex(n){ return '0x' + n.toString(16).padStart(2,'0'); }
+function fmt(s){ s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
+function num(id, def){ var v = parseFloat($(id).value); return isFinite(v) ? v : def; }
+function ftp(){ return num('ftp', 200); }
+function chip(id, text, ok, bad){ var c = $(id); c.textContent = text; c.className = 'chip' + (ok ? ' ok' : '') + (bad ? ' bad' : ''); }
+
+/* ---------- omgeving ---------- */
+function checkEnv(){
+  var inFrame = true;
+  try { inFrame = window.self !== window.top; } catch(e) {}
+  var hasBt = 'bluetooth' in navigator;
+  var ext = ('beacio' in navigator) ? ' (beacio)' : '';
+  var pol = '';
+  try {
+    var p = document.permissionsPolicy || document.featurePolicy;
+    if (p && p.allowsFeature) pol = p.allowsFeature('bluetooth') ? 'toegestaan' : 'geblokkeerd';
+  } catch(e) {}
+  var el = $('env');
+  el.textContent = '';
+  function part(label, val){ el.appendChild(document.createTextNode(label + ': ')); var b = document.createElement('b'); b.textContent = val; el.appendChild(b); el.appendChild(document.createTextNode('  ·  ')); }
+  part('Bluetooth', hasBt ? 'ja' + ext : 'nee');
+  part('In kader', inFrame ? 'ja' : 'nee');
+  part('https', isSecureContext ? 'ja' : 'nee');
+  part('Wake Lock', ('wakeLock' in navigator) ? 'ja' : 'nee');
+  if (pol) part('Beleid Bluetooth', pol);
+  var ua = document.createElement('span'); ua.className = 'ua'; ua.textContent = navigator.userAgent; el.appendChild(ua);
+  log('Start. Bluetooth=' + hasBt + ext + ', kader=' + inFrame + ', https=' + isSecureContext + ', wakeLock=' + ('wakeLock' in navigator) + (pol ? ', beleid=' + pol : ''));
+  log('Browser: ' + navigator.userAgent);
+  if (!hasBt) log('Geen Web Bluetooth in deze browser. Op iPhone: Safari met beacio aan, of Bluefy.', 'w');
+  if (hasBt && navigator.bluetooth.getAvailability) {
+    navigator.bluetooth.getAvailability().then(function(a){ log('Bluetooth-adapter beschikbaar: ' + (a ? 'ja' : 'nee'), a ? 'o' : 'w'); })
+      .catch(function(e){ log('getAvailability: ' + e.message, 'w'); });
+  }
+}
+function btError(e, what){
+  var m = (e && (e.message || e.name)) || String(e);
+  if (/policy|disallowed|not allowed|sandbox/i.test(m)) log(what + ': Bluetooth geblokkeerd door de omgeving van de pagina (' + m + ').', 'e');
+  else if (e && e.name === 'NotFoundError') log(what + ': geen toestel gekozen (' + m + ').', 'w');
+  else log(what + ': ' + (e && e.name ? e.name + ': ' : '') + m, 'e');
+}
+
+/* ---------- schrijfwachtrij (GATT doet één ding tegelijk) ---------- */
+var queue = Promise.resolve();
+function gattWrite(ch, bytes){
+  var data = new Uint8Array(bytes);
+  queue = queue.then(function(){
+    return ch.writeValueWithResponse ? ch.writeValueWithResponse(data) : ch.writeValue(data);
+  }).catch(function(e){ log('Schrijffout: ' + e.message, 'e'); });
+  return queue;
+}
+
+/* ---------- statistiek achtergrond ---------- */
+var stats = { hidden:0, hiddenAt:0, hiddenMs:0, hiddenTicks:0, bleHidden:0, maxGap:0 };
+
+/* ---------- trainer ---------- */
+var T = { dev:null, mode:null, cp:null, target:null, connected:false, stopped:false, lastData:0, warned:false, lastCrank:null, lastCad:null, reconnecting:false };
+
+function connectTrainer(){
+  if (!('bluetooth' in navigator)) { log('KICKR: geen Bluetooth in deze browser.', 'e'); return; }
+  log('KICKR: zoeken...');
+  navigator.bluetooth.requestDevice({
+    filters: [{ services:[UUID.ftms] }, { services:[UUID.cps] }, { namePrefix:'KICKR' }],
+    optionalServices: [UUID.ftms, UUID.cps]
+  }).then(function(dev){
+    T.dev = dev;
+    log('KICKR gekozen: ' + (dev.name || '(geen naam)'), 'o');
+    dev.addEventListener('gattserverdisconnected', onTrainerDisconnect);
+    return setupTrainer();
+  }).catch(function(e){ btError(e, 'KICKR'); });
+}
+
+async function setupTrainer(){
+  var server = await T.dev.gatt.connect();
+  var svc = null;
+  try { svc = await server.getPrimaryService(UUID.ftms); } catch(e) { log('Geen FTMS-dienst, ik probeer het Wahoo-protocol.', 'w'); }
+  if (svc) {
+    T.mode = 'ftms';
+    var cp = await svc.getCharacteristic(UUID.ftmsCp);
+    cp.addEventListener('characteristicvaluechanged', function(ev){
+      var v = ev.target.value;
+      if (v.byteLength >= 3 && v.getUint8(0) === 0x80) {
+        var op = v.getUint8(1), r = v.getUint8(2);
+        if (r !== 1) log('FTMS-antwoord op ' + hex(op) + ': ' + (FTMS_RES[r] || r), 'w');
+        else if (op !== 0x05) log('FTMS ' + hex(op) + ': ok');
+      }
+    });
+    await cp.startNotifications();
+    T.cp = cp;
+    try {
+      var ibd = await svc.getCharacteristic(UUID.ibd);
+      ibd.addEventListener('characteristicvaluechanged', onIbd);
+      await ibd.startNotifications();
+    } catch(e) { log('Geen Indoor Bike Data: ' + e.message, 'w'); }
+    await gattWrite(cp, [0x00]);
+    await gattWrite(cp, [0x07]);
+    T.stopped = false;
+  } else {
+    T.mode = 'wahoo';
+    var cps = await server.getPrimaryService(UUID.cps);
+    var cpm = await cps.getCharacteristic(UUID.cpm);
+    cpm.addEventListener('characteristicvaluechanged', onCpm);
+    await cpm.startNotifications();
+    var w = await cps.getCharacteristic(UUID.wahoo);
+    await w.startNotifications();
+    T.cp = w;
+    await gattWrite(w, [0x20, 0xEE, 0xFC]);
+  }
+  T.connected = true;
+  chip('chipTrainer', 'KICKR: verbonden (' + (T.mode === 'ftms' ? 'FTMS' : 'Wahoo') + ')', true);
+  log('KICKR verbonden via ' + (T.mode === 'ftms' ? 'FTMS' : 'Wahoo-protocol') + '.', 'o');
+  if (T.target != null) sendTarget(T.target);
+}
+
+async function onTrainerDisconnect(){
+  T.connected = false;
+  chip('chipTrainer', 'KICKR: verbinding weg', false, true);
+  log('KICKR: verbinding verbroken.', 'e');
+  if (T.reconnecting) return;
+  T.reconnecting = true;
+  for (var i = 1; i <= 4; i++) {
+    await sleep(1500 * i);
+    try {
+      log('KICKR: opnieuw verbinden, poging ' + i);
+      await setupTrainer();
+      log('KICKR: terug verbonden.', 'o');
+      break;
+    } catch(e) { log('KICKR: poging ' + i + ' mislukt: ' + e.message, 'w'); }
+  }
+  T.reconnecting = false;
+}
+
+function onIbd(ev){
+  var v = ev.target.value, o = 0, pow = null, cad = null;
+  try {
+    var f = v.getUint16(o, true); o += 2;
+    if (!(f & 1)) o += 2;            // momentane snelheid
+    if (f & 2) o += 2;               // gemiddelde snelheid
+    if (f & 4) { cad = v.getUint16(o, true) / 2; o += 2; }
+    if (f & 8) o += 2;               // gemiddelde cadans
+    if (f & 16) o += 3;              // afstand
+    if (f & 32) o += 2;              // weerstand
+    if (f & 64) { pow = v.getInt16(o, true); o += 2; }
+  } catch(e) {}
+  onTrainerData(pow, cad);
+}
+function onCpm(ev){
+  var v = ev.target.value, cad = null, pow = null;
+  try {
+    var f = v.getUint16(0, true);
+    pow = v.getInt16(2, true);
+    var o = 4;
+    if (f & 1) o += 1;
+    if (f & 4) o += 2;
+    if (f & 16) o += 6;
+    if (f & 32) {
+      var revs = v.getUint16(o, true), t = v.getUint16(o + 2, true);
+      if (T.lastCrank) {
+        var dr = (revs - T.lastCrank.revs + 65536) % 65536;
+        var dt = ((t - T.lastCrank.t + 65536) % 65536) / 1024;
+        cad = dt > 0 ? Math.round(dr / dt * 60) : T.lastCad;
+      }
+      T.lastCrank = { revs: revs, t: t };
+      T.lastCad = cad;
+    }
+  } catch(e) {}
+  onTrainerData(pow, cad);
+}
+function onTrainerData(pow, cad){
+  T.lastData = Date.now();
+  T.warned = false;
+  if (document.hidden) stats.bleHidden++;
+  if (pow != null) $('vPow').textContent = pow;
+  if (cad != null) $('vCad').textContent = Math.round(cad);
+}
+
+function setTarget(w, why){
+  w = Math.round(Math.max(0, Math.min(1500, w)));
+  T.target = w;
+  $('vTgt').textContent = w;
+  if (why) log('Doel ' + w + ' W (' + why + ')');
+  sendTarget(w);
+}
+function sendTarget(w){
+  if (!T.connected || !T.cp) { log('Doel ' + w + ' W bewaard, KICKR nog niet verbonden.', 'w'); return; }
+  var lo = w & 0xff, hi = (w >> 8) & 0xff;
+  if (T.mode === 'ftms') {
+    if (T.stopped) { gattWrite(T.cp, [0x07]); T.stopped = false; }
+    gattWrite(T.cp, [0x05, lo, hi]);
+  } else {
+    gattWrite(T.cp, [0x42, lo, hi]);
+  }
+}
+function releaseErg(){
+  T.target = null;
+  $('vTgt').textContent = '-';
+  if (!T.connected) return;
+  if (T.mode === 'ftms') { gattWrite(T.cp, [0x08, 0x01]); T.stopped = true; }
+  else gattWrite(T.cp, [0x41, 0x00]);
+  log('ERG los: trainer vrij.');
+}
+
+/* ---------- hartslagmeter ---------- */
+var H = { dev:null, samples:[], last:0, reconnecting:false };
+function connectHr(){
+  if (!('bluetooth' in navigator)) { log('Hartslag: geen Bluetooth in deze browser.', 'e'); return; }
+  log('Hartslag: zoeken...');
+  navigator.bluetooth.requestDevice({ filters: [{ services:[UUID.hrs] }] }).then(function(dev){
+    H.dev = dev;
+    log('Hartslagmeter gekozen: ' + (dev.name || '(geen naam)'), 'o');
+    dev.addEventListener('gattserverdisconnected', onHrDisconnect);
+    return setupHr();
+  }).catch(function(e){ btError(e, 'Hartslag'); });
+}
+async function setupHr(){
+  var s = await H.dev.gatt.connect();
+  var svc = await s.getPrimaryService(UUID.hrs);
+  var ch = await svc.getCharacteristic(UUID.hrm);
+  ch.addEventListener('characteristicvaluechanged', function(ev){
+    var v = ev.target.value;
+    try { var f = v.getUint8(0); onHr((f & 1) ? v.getUint16(1, true) : v.getUint8(1)); } catch(e) {}
+  });
+  await ch.startNotifications();
+  chip('chipHr', 'Hartslag: verbonden', true);
+  log('Hartslagmeter verbonden.', 'o');
+}
+async function onHrDisconnect(){
+  chip('chipHr', 'Hartslag: verbinding weg', false, true);
+  log('Hartslag: verbinding verbroken.', 'e');
+  if (H.reconnecting) return;
+  H.reconnecting = true;
+  for (var i = 1; i <= 4; i++) {
+    await sleep(1500 * i);
+    try { await setupHr(); log('Hartslag: terug verbonden.', 'o'); break; }
+    catch(e) { log('Hartslag: poging ' + i + ' mislukt: ' + e.message, 'w'); }
+  }
+  H.reconnecting = false;
+}
+function onHr(bpm){
+  if (!bpm) return;
+  var now = Date.now();
+  H.samples.push({ t: now, b: bpm });
+  while (H.samples.length && now - H.samples[0].t > 60000) H.samples.shift();
+  H.last = now;
+  if (document.hidden) stats.bleHidden++;
+  $('vHr').textContent = bpm;
+}
+function hrAvg(sec){
+  var now = Date.now(), sum = 0, n = 0;
+  for (var i = 0; i < H.samples.length; i++) if (now - H.samples[i].t <= sec * 1000) { sum += H.samples[i].b; n++; }
+  return n ? sum / n : null;
+}
+
+/* ---------- geluid ---------- */
+var actx = null;
+function unlockAudio(){
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  } catch(e) {}
+}
+function beep(n, f){
+  if (!actx || !$('optBeep').checked) return;
+  n = n || 1; f = f || 880;
+  try {
+    for (var i = 0; i < n; i++) {
+      var t = actx.currentTime + i * 0.2;
+      var o = actx.createOscillator(), g = actx.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + 0.15);
+    }
+  } catch(e) {}
+}
+
+/* ---------- testtraining ---------- */
+var W = { steps:[], i:-1, stepEnd:0, running:false, lastBeep:null };
+function buildWorkout(){
+  var s = [{ name:'Opwarming', d:180, pct:50 }];
+  for (var k = 1; k <= 3; k++) {
+    s.push({ name:'Blok ' + k + ' van 3', d:60, pct:80 });
+    s.push({ name:'Herstel ' + k, d:60, pct:55 });
+  }
+  s.push({ name:'Cooling-down', d:120, pct:50 });
+  return s;
+}
+function startWorkout(){
+  unlockAudio();
+  stopHrMode(true);
+  W.steps = buildWorkout();
+  W.running = true;
+  log('Testtraining gestart (FTP ' + ftp() + ' W).', 'o');
+  goStep(0, Date.now(), 'start');
+}
+function goStep(i, at, why){
+  if (i >= W.steps.length) {
+    W.running = false; W.i = W.steps.length;
+    log('Testtraining klaar.', 'o');
+    beep(3, 660);
+    releaseErg();
+    renderWorkout();
+    return;
+  }
+  W.i = i;
+  var st = W.steps[i];
+  W.stepEnd = at + st.d * 1000;
+  W.lastBeep = null;
+  log('Stap ' + (i + 1) + ': ' + st.name + ', ' + fmt(st.d) + ' (' + why + ')');
+  setTarget(Math.round(ftp() * st.pct / 100), st.name + ', ' + st.pct + '% FTP');
+  beep(i === 0 ? 1 : 2);
+  renderWorkout();
+}
+function nextStep(){ if (W.running) goStep(W.i + 1, Date.now(), 'Volgende'); }
+function plusMinute(){
+  if (!W.running) return;
+  W.stepEnd += 60000;
+  W.steps[W.i].d += 60;
+  log('+1 min op ' + W.steps[W.i].name);
+  renderWorkout();
+}
+function stopWorkout(quiet){
+  if (!W.running) return;
+  W.running = false;
+  if (!quiet) { log('Testtraining gestopt.'); releaseErg(); }
+  renderWorkout();
+}
+function workoutTick(now){
+  if (!W.running) return;
+  var guard = 0;
+  while (W.running && now >= W.stepEnd && guard++ < 50) {
+    var late = now - W.stepEnd;
+    goStep(W.i + 1, W.stepEnd, late > 3000 ? 'automatisch, ' + Math.round(late / 1000) + ' s te laat' : 'automatisch');
+  }
+  if (!W.running) return;
+  var rem = Math.ceil((W.stepEnd - now) / 1000);
+  if (rem >= 1 && rem <= 3 && rem !== W.lastBeep) { W.lastBeep = rem; beep(1, 600); }
+  $('tClock').textContent = fmt(rem);
+}
+function renderWorkout(){
+  var list = $('tList');
+  list.textContent = '';
+  var steps = W.steps.length ? W.steps : buildWorkout();
+  steps.forEach(function(st, i){
+    var li = document.createElement('li');
+    li.textContent = st.name + ' · ' + fmt(st.d) + ' · ' + st.pct + '% (' + Math.round(ftp() * st.pct / 100) + ' W)';
+    if (W.running && i === W.i) li.className = 'cur';
+    else if (i < W.i) li.className = 'done';
+    list.appendChild(li);
+  });
+  if (W.running) {
+    var st = W.steps[W.i], nx = W.steps[W.i + 1];
+    $('tStep').textContent = st.name + ' · ' + Math.round(ftp() * st.pct / 100) + ' W';
+    $('tNext').textContent = nx ? 'Hierna: ' + nx.name + ' (' + Math.round(ftp() * nx.pct / 100) + ' W)' : 'Laatste stap';
+    $('tClock').textContent = fmt((W.stepEnd - Date.now()) / 1000);
+    $('tStart').textContent = 'Herstart';
+  } else {
+    $('tStep').textContent = W.i >= 0 ? 'Gestopt of klaar' : 'Klaar om te starten';
+    $('tClock').textContent = '0:00';
+    $('tNext').textContent = 'Korte testtraining van 11 minuten, op % van je FTP.';
+    $('tStart').textContent = 'Start';
+  }
+}
+
+/* ---------- hartslagsturing ---------- */
+var HM = { on:false, start:0, lastAdj:0, lastNoHr:0 };
+function startHrMode(){
+  unlockAudio();
+  stopWorkout(true);
+  HM.on = true; HM.start = Date.now(); HM.lastAdj = Date.now();
+  $('hToggle').textContent = 'Stop hartslagsturing';
+  log('Hartslagsturing aan: doel ' + num('hTarget', 130) + ' bpm, ' + num('hMin', 105) + '-' + num('hMax', 175) + ' W.', 'o');
+  setTarget(num('hStart', 140), 'start hartslagsturing');
+}
+function stopHrMode(quiet){
+  if (!HM.on) return;
+  HM.on = false;
+  $('hToggle').textContent = 'Start hartslagsturing';
+  if (!quiet) { log('Hartslagsturing uit.'); releaseErg(); }
+}
+function hrAdjust(now, delta, why){
+  var mn = num('hMin', 105), mx = num('hMax', 175);
+  var cur = T.target != null ? T.target : num('hStart', 140);
+  var nw = Math.max(mn, Math.min(mx, cur + delta));
+  HM.lastAdj = now;
+  if (nw === cur) { log(why + ': blijft ' + cur + ' W (grens)', 'w'); return; }
+  setTarget(nw, why + ', ' + (nw > cur ? '+' : '') + (nw - cur) + ' W');
+}
+function hrTick(now){
+  if (!HM.on) return;
+  var tgt = num('hTarget', 130);
+  var a5 = hrAvg(5), a15 = hrAvg(15);
+  var info = $('hInfo');
+  if (a5 == null) {
+    if (now - HM.lastNoHr > 15000) { HM.lastNoHr = now; log('Geen hartslag: wattage blijft staan.', 'w'); }
+    info.textContent = 'Wacht op hartslag. Wattage blijft ' + (T.target != null ? T.target + ' W' : '-') + '.';
+    return;
+  }
+  if (a5 > tgt + 12 && now - HM.lastAdj > 10000) { hrAdjust(now, -15, 'hartslag ' + Math.round(a5) + ', ruim boven doel ' + tgt); return; }
+  var since = now - HM.start;
+  if (since < 90000) { info.textContent = 'Inlopen: eerste bijsturing over ' + Math.ceil((90000 - since) / 1000) + ' s. Nu ' + Math.round(a15) + ' bpm, doel ' + tgt + '.'; return; }
+  var wait = 30000 - (now - HM.lastAdj);
+  if (wait > 0) { info.textContent = 'Gemiddeld ' + Math.round(a15) + ' bpm, doel ' + tgt + '. Volgende check over ' + Math.ceil(wait / 1000) + ' s.'; return; }
+  var err = tgt - a15, d = 0;
+  if (Math.abs(err) > 2) d = Math.max(-8, Math.min(8, Math.round(err * 1.5)));
+  if (d === 0) { HM.lastAdj = now; log('Hartslag ' + Math.round(a15) + ' (doel ' + tgt + '): binnen 2 slagen, geen wijziging.'); return; }
+  hrAdjust(now, d, 'hartslag ' + Math.round(a15) + ', doel ' + tgt);
+}
+
+/* ---------- scherm wakker / achtergrond ---------- */
+var wakeWanted = false, wakeLock = null, wakeVideo = null, bgAudio = null;
+async function acquireWake(){
+  if ('wakeLock' in navigator) {
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      log('Scherm wakker houden: aan (Wake Lock).', 'o');
+      wakeLock.addEventListener('release', function(){ log('Wake Lock vrijgegeven.', 'w'); });
+      return;
+    } catch(e) { log('Wake Lock geweigerd: ' + e.message + '. Ik probeer de video-truc.', 'w'); }
+  }
+  startWakeVideo();
+}
+function startWakeVideo(){
+  if (!wakeVideo) {
+    wakeVideo = document.createElement('video');
+    wakeVideo.setAttribute('playsinline', '');
+    wakeVideo.setAttribute('muted', '');
+    wakeVideo.muted = true;
+    wakeVideo.loop = true;
+    wakeVideo.src = TINY_MP4;
+    wakeVideo.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+    document.body.appendChild(wakeVideo);
+  }
+  var p = wakeVideo.play();
+  if (p && p.then) p.then(function(){ log('Scherm wakker houden: aan (video-truc).', 'o'); })
+    .catch(function(e){ log('Video-truc mislukt: ' + e.message, 'e'); });
+}
+function setWake(on){
+  wakeWanted = on;
+  if (on) { acquireWake(); return; }
+  try { if (wakeLock) wakeLock.release(); } catch(e) {}
+  wakeLock = null;
+  if (wakeVideo) wakeVideo.pause();
+  log('Scherm wakker houden: uit.');
+}
+function silentWavUrl(){
+  var sr = 8000, n = sr * 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  function w(o, s){ for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); }
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (var i = 0; i < n; i++) v.setInt16(44 + i * 2, (i % 2) ? 1 : -1, true);
+  return URL.createObjectURL(new Blob([buf], { type:'audio/wav' }));
+}
+function setBgAudio(on){
+  if (on) {
+    try {
+      if (!bgAudio) { bgAudio = new Audio(silentWavUrl()); bgAudio.loop = true; }
+      var p = bgAudio.play();
+      if (p && p.then) p.then(function(){ log('Stille audio speelt.', 'o'); }).catch(function(e){ log('Audio geweigerd: ' + e.message, 'e'); });
+    } catch(e) { log('Audio: ' + e.message, 'e'); }
+  } else if (bgAudio) { bgAudio.pause(); log('Stille audio uit.'); }
+}
+
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) {
+    stats.hidden++; stats.hiddenAt = Date.now();
+    log('Pagina verborgen (scherm vergrendeld of app gewisseld).', 'w');
+  } else {
+    var d = Date.now() - stats.hiddenAt;
+    stats.hiddenMs += d;
+    log('Pagina weer zichtbaar na ' + Math.round(d / 1000) + ' s.', 'o');
+    if (wakeWanted && !wakeLock) acquireWake();
+    if (wakeWanted && wakeLock && wakeLock.released) acquireWake();
+  }
+  renderStats();
+});
+window.addEventListener('pagehide', function(){ log('pagehide'); });
+document.addEventListener('freeze', function(){ log('freeze'); });
+document.addEventListener('resume', function(){ log('resume'); });
+
+function renderStats(){
+  $('sHidden').textContent = stats.hidden + ' keer, ' + Math.round(stats.hiddenMs / 1000) + ' s';
+  $('sTicks').textContent = stats.hiddenTicks;
+  $('sBle').textContent = stats.bleHidden;
+  $('sGap').textContent = Math.round(stats.maxGap / 1000) + ' s';
+}
+
+/* ---------- hoofdklok ---------- */
+var lastTick = Date.now();
+setInterval(function(){
+  var now = Date.now(), gap = now - lastTick;
+  if (gap > stats.maxGap) stats.maxGap = gap;
+  if (gap > 3000) log('Pagina stond ' + Math.round(gap / 1000) + ' s stil.', 'w');
+  lastTick = now;
+  if (document.hidden) stats.hiddenTicks++;
+  if (T.connected && T.lastData && now - T.lastData > 5000 && !T.warned) { T.warned = true; log('Geen data van de KICKR sinds 5 s. Trap je nog?', 'w'); }
+  workoutTick(now);
+  hrTick(now);
+  renderStats();
+}, 1000);
+
+/* ---------- knoppen ---------- */
+function stopModes(){ stopWorkout(true); stopHrMode(true); }
+$('btnTrainer').addEventListener('click', function(){ unlockAudio(); connectTrainer(); });
+$('btnHr').addEventListener('click', function(){ unlockAudio(); connectHr(); });
+$('btn150').addEventListener('click', function(){ stopModes(); setTarget(150, 'vast'); });
+$('btnRelease').addEventListener('click', function(){ stopModes(); releaseErg(); });
+Array.prototype.forEach.call(document.querySelectorAll('[data-d]'), function(b){
+  b.addEventListener('click', function(){
+    stopModes();
+    var base = T.target != null ? T.target : 150;
+    setTarget(base + parseInt(b.getAttribute('data-d'), 10), 'handmatig');
+  });
+});
+$('tStart').addEventListener('click', startWorkout);
+$('tNextBtn').addEventListener('click', nextStep);
+$('tPlus').addEventListener('click', plusMinute);
+$('tStop').addEventListener('click', function(){ stopWorkout(false); });
+$('hToggle').addEventListener('click', function(){ if (HM.on) stopHrMode(false); else startHrMode(); });
+$('optWake').addEventListener('change', function(e){ setWake(e.target.checked); });
+$('optAudio').addEventListener('change', function(e){ setBgAudio(e.target.checked); });
+$('ftp').addEventListener('change', function(){
+  try { localStorage.setItem('kickrtest.ftp', String(ftp())); } catch(e) {}
+  renderWorkout();
+  log('FTP ' + ftp() + ' W');
+});
+Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b){
+  b.addEventListener('click', function(){
+    var tab = b.getAttribute('data-tab');
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(x){ x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+    ['vast', 'training', 'hartslag'].forEach(function(t){ $('p-' + t).hidden = t !== tab; });
+  });
+});
+$('btnCopy').addEventListener('click', function(){
+  var txt = logLines.join('\n');
+  var ta = $('logText');
+  function manual(){ ta.hidden = false; ta.value = txt; ta.focus(); ta.select(); log('Kopiëren niet toegestaan: selecteer de tekst hieronder en kopieer zelf.', 'w'); }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function(){ log('Logboek gekopieerd.', 'o'); }, manual);
+    } else manual();
+  } catch(e) { manual(); }
+});
+$('btnClear').addEventListener('click', function(){ logLines.length = 0; $('log').textContent = ''; $('logText').hidden = true; });
+
+try { var f = localStorage.getItem('kickrtest.ftp'); if (f) $('ftp').value = f; } catch(e) {}
+checkEnv();
+renderWorkout();
+renderStats();
+})();
+</script>
+</body>
+</html>
