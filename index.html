@@ -230,7 +230,7 @@ function put(k,v){ try{ if(v==null) localStorage.removeItem('rijden.'+k); else l
 function fmt(s){ s=Math.max(0,Math.round(s)); var h=s/3600|0,m=(s/60|0)%60; return (h?h+':'+('0'+m).slice(-2):m)+':'+('0'+s%60).slice(-2); }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
 function el(t,o,c){ var e=document.createElement(t); for(var k in o||{}) if(k==='text') e.textContent=o[k]; else if(k==='on') e.addEventListener('click',o[k]); else e.setAttribute(k,o[k]); (c||[]).forEach(function(x){e.appendChild(x);}); return e; }
-var VER='26/12 sprint vanzelf';
+var VER='26/12 sprint vanzelf 2';
 // Logboek blijft bewaard op het toestel, ook na herladen (laatste 600 regels).
 var LOG=get('log',[]); if(LOG.length) LOG.push('--- nieuwe sessie ---');
 function log(t){ LOG.push(new Date().toLocaleDateString('nl-BE',{day:'numeric',month:'numeric'})+' '+new Date().toTimeString().slice(0,8)+' '+t+(document.hidden?' [verborgen]':'')); while(LOG.length>600) LOG.shift(); put('log',LOG); $('log').textContent=LOG.slice(-80).join('\n'); }
@@ -368,11 +368,13 @@ $('free-hr').onclick=function(){ $('hrset').hidden=!$('hrset').hidden; };
 $('hr-go').onclick=function(){ var g=+$('hr-goal').value,m=+$('hr-max').value; if(!(g>=80&&g<=185&&m>=60&&m<=500)){ $('con-m').textContent='Kies een hartslag van 80 tot 185 en een maximum van 60 tot 500 watt.'; return; } newRide({mode:'hr',name:'Op hartslag '+g,goal:g,max:m,base:Math.round(m*.7),hrOn:true}); };
 function step(){ return RIDE.mode==='w'&&!RIDE.extra?RIDE.steps[RIDE.i]:null; }
 function sprintOn(){ var s=step(); return R.isSprint(s)&&!RIDE.spOff; }
+// Klaarzetten vóór een sprint: rustig in ERG, zodat je niet hoeft te schakelen.
+function prepOn(){ var s=step(); return !!(s&&s[2]==='o'&&!R.isSprint(s)&&R.isSprint(RIDE.steps[RIDE.i+1])&&!RIDE.spOff); }
 function hrRange(){ if(RIDE.mode==='hr') return [RIDE.goal-2,RIDE.goal+2]; var s=step(); return s&&(s[2]==='p'||s[2]==='h')&&s[7]>0?[s[6],s[7]]:null; }
 function onHr(){ var s=step(); return !!(s&&s[2]==='h'&&s[7]>0); }
 function grade(){ var s=step(); return s?R.stepGrade(s)+RIDE.gofs:RIDE.grade; }
 function target(){ // watt, of null bij vrij rijden
-  var s=step(); if(sprintOn()) return RIDE.spT||RIDE.ftp; if(RIDE.mode==='sim'||(s&&s[2]==='o')) return null;
+  var s=step(); if(sprintOn()) return RIDE.spT||RIDE.ftp; if(prepOn()) return Math.round(RIDE.ftp*.6)+RIDE.adj; if(RIDE.mode==='sim'||(s&&s[2]==='o')) return null;
   var b=s?R.stepWatt(s,RIDE.ftp)+RIDE.adj:RIDE.base+RIDE.adj; if((RIDE.hrOn||onHr())&&hrRange()) b+=RIDE.hadj;
   return Math.max(40,RIDE.mode==='hr'?Math.min(RIDE.max,b):onHr()?Math.min(Math.round(RIDE.ftp*1.2),b):b);
 }
@@ -441,9 +443,9 @@ function render(){
   var sp=R.isSprint(s),nx0=r.mode==='w'&&!r.extra&&r.steps[r.i+1],prep=!!(s&&s[2]==='o'&&!sp&&R.isSprint(nx0)),dn=!!r.extra,H5=document.documentElement.classList;
   H5.toggle('sprint',sp&&!r.paused); H5.toggle('prep',prep&&!r.paused); H5.toggle('done',dn);
   $('stepname').textContent=(r.paused?(r.begun?'Pauze: ':'Begin te trappen: '):'')+(dn?'Training klaar, uitrijden':sp?'SPRINT':prep?'Klaar voor de sprint':s?s[0]:r.name);
-  var nx=nx0; $('stepsub').textContent=dn?'Rij uit zolang je wil, de rit wordt verder opgenomen. Tik op Stop als je klaar bent.':sp?(r.spOff?'Op helling: schakel zelf zwaarder':'Vanzelf: trap harder, de weerstand volgt. Rijden houdt je rond '+r.spC+' rpm.'):prep?'Schakel 2 à 3 tandjes zwaarder en draai op. Sprint over '+(s[1]-r.in)+' s.':s?'Stap '+(r.i+1)+' van '+r.steps.length+(nx?', hierna '+nx[0]+(nx[2]==='p'?' '+R.stepWatt(nx,r.ftp)+' W':nx[2]==='h'?' op hartslag':R.isSprint(nx)?'':' op helling')+', '+fmt(nx[1]):', laatste stap'):r.mode==='hr'?'tot '+r.max+' W':'Volgende = nieuwe ronde';
+  var nx=nx0; $('stepsub').textContent=dn?'Rij uit zolang je wil, de rit wordt verder opgenomen. Tik op Stop als je klaar bent.':sp?(r.spOff?'Op helling: schakel zelf zwaarder':'Vanzelf: trap harder, de weerstand volgt. Rijden houdt je rond '+r.spC+' rpm.'):prep?'Sprint over '+(s[1]-r.in)+' s. Niet schakelen: de weerstand komt vanzelf, trap gewoon voluit.':s?'Stap '+(r.i+1)+' van '+r.steps.length+(nx?', hierna '+nx[0]+(nx[2]==='p'?' '+R.stepWatt(nx,r.ftp)+' W':nx[2]==='h'?' op hartslag':R.isSprint(nx)?'':' op helling')+', '+fmt(nx[1]):', laatste stap'):r.mode==='hr'?'tot '+r.max+' W':'Volgende = nieuwe ronde';
   $('clock').textContent=fmt(s?s[1]-r.in:dn?r.p.length-r.doneAt:r.p.length); var fresh=T.on&&Date.now()-T.at<4000,p=fresh?T.p:0;
-  $('v-p').textContent=fresh?p:'-'; $('l-p').textContent=sp&&!r.spOff?'watt, vanzelf rond '+r.spC+' rpm':dn?'watt, uitrijden '+t:t==null?'watt, helling '+String(grade()).replace('.',',')+'%'+(s&&r.in<15?': schakel zwaarder':''):onHr()?'watt, Rijden zoekt '+g[0]+' tot '+g[1]+' bpm':'watt, doel '+t+(r.hadj<0&&r.hrOn&&g?', plan '+(t-r.hadj):r.adj&&r.mode!=='hr'?' ('+(r.adj>0?'+':'')+r.adj+')':''); $('v-p').className=t==null||sp||onHr()||r.paused||soft>0?'':p<t*.9?'low':p>t*1.1?'high':'good';
+  $('v-p').textContent=fresh?p:'-'; $('l-p').textContent=sp&&!r.spOff?'watt, vanzelf rond '+r.spC+' rpm':dn?'watt, uitrijden '+t:t==null?'watt, helling '+String(grade()).replace('.',',')+'%'+(s&&r.in<15?': schakel zwaarder':''):onHr()?'watt, Rijden zoekt '+g[0]+' tot '+g[1]+' bpm':'watt, doel '+t+(r.hadj<0&&r.hrOn&&g?', plan '+(t-r.hadj):r.adj&&r.mode!=='hr'?' ('+(r.adj>0?'+':'')+r.adj+')':''); $('v-p').className=t==null||sp||prep||onHr()||r.paused||soft>0?'':p<t*.9?'low':p>t*1.1?'high':'good';
   var pl=$('plan'); if(s&&s[2]==='p'&&g&&r.hrOn&&r.hadj<0){ pl.hidden=false; pl.innerHTML='Hartslag bewaakt: nu <b>'+t+' W</b>, zodat je hartslag onder '+g[1]+' zakt. Plan <b>'+(t-r.hadj)+' W</b>: Rijden gaat er met 5 W tegelijk naar terug zodra je hartslag onder '+(g[1]-4)+' is.'; } else pl.hidden=true;
   var hv=hrNow()!=null, old=hv&&Date.now()-H.at>3000; $('v-h').textContent=hv?H.b:'-'; $('l-h').textContent=(H.dev&&!H.on?'hartslag herstellen':'hartslag')+(g?', '+(r.mode==='hr'?'doel '+r.goal:g[0]+' tot '+g[1]):''); $('v-h').className=(!hv||!g?'':H.b>g[1]?'high':H.b<g[0]?'low':'good')+(old?' stale':'');
   $('v-c').textContent=fresh?Math.round(T.c):'-'; $('v-c').className=sp&&!r.spOff&&fresh?(T.c<r.spC-6?'low':T.c>r.spC+3?'high':'good'):''; $('v-t').textContent=fmt(r.p.length);
