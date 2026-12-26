@@ -77,6 +77,7 @@ svg{display:block;width:100%;height:56px}
   <div class="row"><button id="b-min">- 5 W</button><button id="b-plus">+ 5 W</button><button id="b-next">Volgende</button></div>
   <div class="row"><button id="b-hr" aria-pressed="false">Hartslag bewaken</button><button id="b-pause">Pauze</button><button id="b-stop" class="bad">Stop</button></div>
   <button id="b-dark">Zwart scherm (spaart batterij)</button>
+  <button id="b-bg" aria-pressed="false">Achtergrondproef: uit</button>
   <div id="dark" hidden><span id="dark-t" class="num"></span><small>Tik om terug te keren</small></div>
   <div class="card" id="stopq" hidden><h2>Rit afsluiten?</h2><div class="row"><button class="primary" id="stop-yes">Afsluiten</button><button id="stop-no">Verder rijden</button></div></div>
 </main>
@@ -199,6 +200,31 @@ function awake(){
 
 function asleep(){ try{ var b=navigator.bluetooth; if(b&&b.setScreenDimEnabled) b.setScreenDimEnabled(true); if(wl&&!wl.released) wl.release(); }catch(e){} }
 
+/* ---- proef: onhoorbaar geluid, zodat iOS de pagina hopelijk niet stilzet ---- */
+var BG=get('bg',false),qa=null,beat=Date.now(),away=null;
+function quiet(){
+  if(!qa){ var n=16000,b=new DataView(new ArrayBuffer(44+n*2)),w=function(o,t){ for(var i=0;i<t.length;i++) b.setUint8(o+i,t.charCodeAt(i)); };
+    w(0,'RIFF'); b.setUint32(4,36+n*2,true); w(8,'WAVEfmt '); b.setUint32(16,16,true); b.setUint16(20,1,true); b.setUint16(22,1,true); b.setUint32(24,8000,true); b.setUint32(28,16000,true); b.setUint16(32,2,true); b.setUint16(34,16,true); w(36,'data'); b.setUint32(40,n*2,true);
+    for(var i=0;i<n;i++) b.setInt16(44+i*2,i%80<40?1:-1,true);
+    qa=new Audio(URL.createObjectURL(new Blob([b.buffer],{type:'audio/wav'}))); qa.loop=true; qa.setAttribute('playsinline','');
+    qa.onpause=function(){ if(BG&&RIDE) log('Proefgeluid gestopt door iOS'); }; }
+  return qa;
+}
+function bgSync(){
+  var b=$('b-bg'); b.textContent='Achtergrondproef: '+(BG?'aan':'uit'); b.setAttribute('aria-pressed',String(!!BG));
+  if(BG&&RIDE){ try{ if(navigator.audioSession) navigator.audioSession.type='playback'; if(quiet().paused){ var p=qa.play(); if(p) p.then(function(){ log('Proefgeluid speelt'); },function(e){ log('Proefgeluid: '+e.message); }); } }catch(e){ log('Proefgeluid: '+e.message); } }
+  else if(qa){ qa.pause(); try{ if(navigator.audioSession) navigator.audioSession.type='auto'; }catch(e){} }
+}
+// Meet of de pagina doorliep terwijl ze uit beeld was.
+function beatNow(){ var n=Date.now(); if(away) away.gap=Math.max(away.gap,n-beat); beat=n; }
+setInterval(beatNow,1000);
+function left(){ beat=Date.now(); away={t:beat,gap:0,k:T.count||0,h:H.n||0}; }
+function back(){
+  if(!away) return; beatNow(); var a=away; away=null; var sec=Math.round((Date.now()-a.t)/1000); if(sec<8) return;
+  var still=Math.round(a.gap/1000),txt='Weg '+sec+' s: '+(still>5?'app stond stil ('+still+' s)':'app liep door')+', KICKR-berichten '+((T.count||0)-a.k)+', hartslag '+((H.n||0)-a.h);
+  log(txt+', proef '+(BG?'aan':'uit')); msg(txt,15000);
+}
+
 /* ---- Bluetooth ---- */
 var T={on:false,want:null,sent:null,busy:false,p:0,c:0,s:0,at:0,off:0}, H={on:false,b:0,at:0,hist:[],rr:[]};
 function wr(ch,a){ var d=new Uint8Array(a); return ch.writeValueWithResponse?ch.writeValueWithResponse(d):ch.writeValue(d); }
@@ -215,7 +241,7 @@ function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoe
 async function setupT(){
   var s=await T.dev.gatt.connect(), v=await s.getPrimaryService(FTMS), cp=await v.getCharacteristic(CP), d=await v.getCharacteristic(IBD);
   if(T.cp!==cp) cp.addEventListener('characteristicvaluechanged',function(ev){ var x=ev.target.value; if(x.byteLength>2&&x.getUint8(0)===0x80&&x.getUint8(2)!==1){ log('KICKR weigert opdracht '+x.getUint8(1)+' (code '+x.getUint8(2)+')'); } });
-  if(T.d!==d) d.addEventListener('characteristicvaluechanged',function(ev){ var r=R.ibd(ev.target.value); T.at=Date.now(); if(r.p!=null) T.p=Math.max(0,r.p); if(r.c!=null) T.c=r.c; if(r.s!=null) T.s=r.s; });
+  if(T.d!==d) d.addEventListener('characteristicvaluechanged',function(ev){ var r=R.ibd(ev.target.value); T.at=Date.now(); T.count=(T.count||0)+1; if(r.p!=null) T.p=Math.max(0,r.p); if(r.c!=null) T.c=r.c; if(r.s!=null) T.s=r.s; });
   T.d=d; T.cp=cp; await cp.startNotifications(); await d.startNotifications(); await wr(cp,[0]); await wr(cp,[7]);
   T.on=true; T.busy=false; T.at=Date.now(); chips(); log('KICKR verbonden'); pump(true);
 }
@@ -255,7 +281,7 @@ $('lib-in').addEventListener('input',function(){ if(this.value.length>20) takeLi
 // mode: w (training), erg, hr, sim. Alle arrays: één waarde per gereden seconde.
 var RIDE=null,last=0,soft=0,idle=0,saveN=0;
 function newRide(o){ RIDE=Object.assign({t0:Date.now(),p:[],c:[],h:[],s:[],w:[],rr:[],laps:[],m:0,i:0,in:0,adj:0,hadj:0,hrOn:false,paused:true,auto:true,begun:false,gap:0,grade:1},o); begin(); }
-function begin(){ audio(); awake(); last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Ga terug, of wacht tot hij er is.'); }
+function begin(){ audio(); awake(); last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); bgSync(); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Ga terug, of wacht tot hij er is.'); }
 function startW(w){ var r=get('recent',[]).filter(function(c){return c!==w[0];}); r.unshift(w[0]); put('recent',r.slice(0,5)); newRide({mode:'w',code:w[0],name:w[0]+' '+w[1],steps:w[2],ftp:LIB.ftp}); }
 $('free-erg').onclick=function(){ newRide({mode:'erg',name:'Vast vermogen',base:LIB?Math.round(LIB.ftp*.65):130}); };
 $('free-sim').onclick=function(){ newRide({mode:'sim',name:'Vrije rit'}); };
@@ -298,6 +324,7 @@ $('b-min').onclick=function(){ bump(-5); }; $('b-plus').onclick=function(){ bump
 $('b-pause').onclick=function(){ audio(); if(RIDE.paused) pause(false); else pause(true,false); };
 $('b-hr').onclick=function(){ RIDE.hrOn=!RIDE.hrOn; RIDE.hadj=0; RIDE.hrAt=60; steer(); render(); };
 $('b-dark').onclick=function(){ $('dark').hidden=false; render(); }; $('dark').onclick=function(){ $('dark').hidden=true; };
+$('b-bg').onclick=function(){ BG=!BG; put('bg',BG); log('Achtergrondproef '+(BG?'aan':'uit')); bgSync(); };
 $('b-stop').onclick=function(){ if(!RIDE.p.length){ finish(); return; } $('stopq').hidden=false; $('stopq').scrollIntoView(); }; $('stop-no').onclick=function(){ $('stopq').hidden=true; }; $('stop-yes').onclick=function(){ finish(); };
 function render(){
   var r=RIDE; if(!r) return; var s=step(),t=target(),g=hrRange();
@@ -317,7 +344,7 @@ function draw(){ var v=$('prof'),r=RIDE; v.style.display=r.mode==='w'?'':'none';
 
 /* ---- afsluiten ---- */
 var END=null;
-function finish(){ var r=RIDE; RIDE=null; $('dark').hidden=true; asleep(); put('cur',null); msg(''); if(T.on){ setErg(50); } if(!r||r.p.length<30){ show('start'); refresh(); return; } r.p=r.p.map(function(x){return x||0;}); beep(3,660);
+function finish(){ var r=RIDE; RIDE=null; $('dark').hidden=true; asleep(); bgSync(); put('cur',null); msg(''); if(T.on){ setErg(50); } if(!r||r.p.length<30){ show('start'); refresh(); return; } r.p=r.p.map(function(x){return x||0;}); beep(3,660);
   var o=get('old',[]); o.unshift(r); while(o.length>5) o.pop(); while(o.length>1&&!put('old',o)) o.pop(); openEnd(r); log('Rit klaar, '+fmt(r.p.length)); }
 function openEnd(r){ END=r; var a=R.act(r),k=[['Duur',fmt(r.p.length)],['Gemiddeld',a.ap+' W'],['Genormaliseerd',a.np+' W']]; if(a.avghr) k.push(['Hartslag',a.avghr+', hoogste '+a.maxhr]); k.push(['Hartslagvariatie',a.hrv?(r.rr.length+' slagen bewaard'):'geen']); if(r.gap) k.push(['Pagina stond stil',r.gap+' s, niet meegeteld']);
   $('e-name').textContent=r.name; $('e-kv').replaceChildren.apply($('e-kv'),[].concat.apply([],k.map(function(x){return [el('span',{text:x[0]}),el('b',{text:x[1]})];})));
@@ -329,7 +356,7 @@ $('e-home').onclick=function(){ show('start'); refresh(); };
 $('log-copy').onclick=function(){ copy(LOG.join('\n'),function(){ $('log-copy').textContent='Gekopieerd'; },function(){ $('log-copy').textContent='Kopiëren mag niet'; }); };
 function refresh(){ renderLib(); var c=get('cur',null); $('resume').hidden=!c; if(c) $('resume-t').textContent=c.name+', '+fmt(c.p.length)+' gereden.'; var o=get('old',[]); $('oldbox').hidden=!o.length; $('old').replaceChildren.apply($('old'),o.map(function(r){ var a=new Date(r.t0); return el('button',{class:'w',on:function(){ openEnd(r); }},[el('span',{text:r.name}),el('small',{text:a.getDate()+'/'+(a.getMonth()+1)+', '+Math.round(r.p.length/60)+' min'})]); })); }
 $('res-go').onclick=function(){ RIDE=get('cur',null); RIDE.paused=true; RIDE.auto=true; begin(); }; $('res-end').onclick=function(){ RIDE=get('cur',null); finish(); };
-document.addEventListener('visibilitychange',function(){ if(document.hidden){ log('Pagina verborgen'); save(); } else { log('Pagina zichtbaar'); if(RIDE) awake(); } });
+document.addEventListener('visibilitychange',function(){ if(document.hidden){ log('Pagina verborgen'); save(); left(); } else { log('Pagina zichtbaar'); back(); if(RIDE){ awake(); bgSync(); } } });
 window.addEventListener('pagehide',save);
 $('nobt').hidden=!!navigator.bluetooth; log('Start, Bluetooth '+(navigator.bluetooth?'ja':'nee')+', '+navigator.userAgent);
 setInterval(tick,250); chips(); refresh();
