@@ -211,7 +211,7 @@ function pump(force){
 function setErg(w){ w=Math.max(20,Math.min(900,Math.round(w))); T.want=[5,w&255,w>>8]; T.goal=w; pump(); }
 function setSim(g){ var v=Math.round(g*100)&65535; T.want=[0x11,0,0,v&255,v>>8,40,51]; T.goal=null; pump(); }
 function err(e,w){ var m=e&&e.message||String(e); log(w+': '+(e&&e.name||'')+' '+m); $('con-m').textContent=e&&e.name==='NotFoundError'?'Niets gekozen. Zie je niets in de lijst? Trap even, en sluit de Wahoo-app.':w+' lukte niet: '+m; }
-function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=H.on?(Date.now()-H.at<6000?'Hartslag '+H.b:'Hartslag verbonden, nog geen slag'):H.dev?'Hartslag zoeken...':'Verbind hartslag'; $('con-h').className=H.on?'ok':H.dev?'bad':''; }
+function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=H.on?(Date.now()-H.at<6000?'Hartslag '+H.b:(Date.now()-H.zero<6000?'Band voelt geen hart: maak nat':'Band stuurt niets')):H.dev?'Hartslag zoeken...':'Verbind hartslag'; $('con-h').className=H.on?'ok':H.dev?'bad':''; }
 async function setupT(){
   var s=await T.dev.gatt.connect(), v=await s.getPrimaryService(FTMS), cp=await v.getCharacteristic(CP), d=await v.getCharacteristic(IBD);
   if(T.cp!==cp) cp.addEventListener('characteristicvaluechanged',function(ev){ var x=ev.target.value; if(x.byteLength>2&&x.getUint8(0)===0x80&&x.getUint8(2)!==1){ log('KICKR weigert opdracht '+x.getUint8(1)+' (code '+x.getUint8(2)+')'); } });
@@ -221,8 +221,8 @@ async function setupT(){
 }
 async function setupH(){
   var s=await H.dev.gatt.connect(), v=await s.getPrimaryService(HRS), c=await v.getCharacteristic(HRM);
-  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); if(!x.bpm) return; if(!H.at||n-H.at>6000) log('Hartslag komt binnen: '+x.bpm); H.b=x.bpm; H.at=n; H.tries=0; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
-  H.c=c; await c.startNotifications(); H.on=true; H.since=Date.now(); H.tries=0; chips(); log('Hartslag verbonden');
+  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); H.n=(H.n||0)+1; if(H.n<=3) log('Hartslagpakket: '+Array.from(new Uint8Array(ev.target.value.buffer,ev.target.value.byteOffset,ev.target.value.byteLength)).join(' ')); if(!x.bpm){ H.zero=n; return; } if(!H.at||n-H.at>6000) log('Hartslag komt binnen: '+x.bpm); H.b=x.bpm; H.at=n; H.tries=0; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
+  H.c=c; H.n=0; log('Hartslagband: '+(H.dev.name||'zonder naam')); await c.startNotifications(); H.on=true; H.since=Date.now(); H.tries=0; chips(); log('Hartslag verbonden');
 }
 function keep(o,setup,name){ return async function(){ if(o.loop) return; o.on=false; o.loop=true; chips(); log(name+' weg'); for(var i=0;o.dev&&!o.on;i++){ await sleep(Math.min(8000,1000+i*1000)); try{ await setup(); }catch(e){ if(i%5===0) log(name+' opnieuw: '+e.message); } } o.loop=false; }; }
 var lostT=keep(T,setupT,'KICKR'),lostH=keep(H,setupH,'Hartslag');
