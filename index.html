@@ -45,27 +45,38 @@ svg{display:block;width:100%;height:56px}
 #log{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)}
 #dark{position:fixed;inset:0;z-index:50;background:#000;color:#555;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;touch-action:manipulation}
 #dark[hidden]{display:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top button{min-height:40px;padding:4px 14px}
+.ride-on{border-color:var(--accent)}
+#choose{display:flex;flex-direction:column;gap:12px}
+.live b.stale{opacity:.5}
 </style>
 </head>
 <body>
 <main id="scr-start">
   <h1>Rijden</h1>
+  <div id="live" class="card ride-on" hidden><h2 id="live-t"></h2><p class="note num" id="live-s"></p><button class="primary" id="live-go">Terug naar je rit</button></div>
   <div id="nobt" class="card" hidden><h2>Deze browser kan geen Bluetooth</h2><p class="note">Open dit adres in de gratis app Bluefy op je iPhone, of in Chrome op een computer.</p></div>
   <div id="resume" class="card" hidden><h2>Onderbroken rit gevonden</h2><p class="note" id="resume-t"></p><div class="row"><button class="primary" id="res-go">Rij verder</button><button id="res-end">Afsluiten</button></div></div>
   <div class="row"><button id="con-t">Verbind KICKR</button><button id="con-h">Verbind hartslag</button></div>
   <p class="note" id="con-m">Trap even, zodat de KICKR wakker is. Wahoo-app dicht.</p>
+  <div id="choose">
   <section class="card" id="lib-empty"><h2>Trainingen ophalen</h2><p class="note">In Souplesse: Rijden, Kopieer trainingen. Plak ze hier; dit hoeft enkel opnieuw als er iets verandert.</p></section>
   <section class="card" id="lib" hidden><h2>Kies je training</h2><div class="list" id="wl"></div><details id="more"><summary>Alle trainingen</summary><div class="list" id="wl2"></div></details></section>
   <section class="card"><h2>Zonder training</h2><div class="row"><button id="free-erg">Vast vermogen</button><button id="free-hr">Op hartslag</button><button id="free-sim">Vrij</button></div>
     <div id="hrset" hidden class="row"><label>Doelhartslag<input id="hr-goal" type="number" inputmode="numeric" value="135"></label><label>Maximaal watt<input id="hr-max" type="number" inputmode="numeric" value="170"></label><button class="primary" id="hr-go">Start</button></div></section>
+  </div>
   <details class="card" id="libbox"><summary>Trainingen plakken of vernieuwen</summary><div><p class="note" id="lib-info"></p><button id="lib-paste">Plak trainingen</button><textarea id="lib-in" rows="3" placeholder="Of hou hier ingedrukt en kies Plak"></textarea></div></details>
   <details class="card" id="oldbox"><summary>Vorige ritten</summary><div id="old" class="list"></div></details>
   <details class="card"><summary>Hulp en logboek</summary><div>
     <p class="note">Laat het scherm aan en deze pagina open tijdens de rit. Zet Automatisch slot op Nooit (Instellingen, Scherm en helderheid) als het toch uitvalt. Stop je met trappen, dan pauzeert de rit vanzelf.</p>
+    <p class="note">Hartslag valt weg? Band nat, sluit Polar Beat, Polar Flow en de Wahoo-app (de H10 aanvaardt standaard één Bluetooth-verbinding), en hou de iPhone voor je op het stuur of de tafel. De Edge via ANT+ stoort niet.</p>
+    <p class="note">Oude versie te zien? Herlaad de pagina in Bluefy. Deze versie: <span id="ver"></span>.</p>
     <div id="log"></div><button id="log-copy">Kopieer logboek</button></div></details>
 </main>
 
 <main id="scr-ride" hidden>
+  <div class="top"><button id="b-menu">&#8249; Menu</button><span id="conn" class="note"></span></div>
   <div id="msg" role="status" hidden></div>
   <div><div id="stepname"></div><div class="note num" id="stepsub"></div></div>
   <div id="clock" class="num">0:00</div>
@@ -182,8 +193,10 @@ function put(k,v){ try{ if(v==null) localStorage.removeItem('rijden.'+k); else l
 function fmt(s){ s=Math.max(0,Math.round(s)); var h=s/3600|0,m=(s/60|0)%60; return (h?h+':'+('0'+m).slice(-2):m)+':'+('0'+s%60).slice(-2); }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
 function el(t,o,c){ var e=document.createElement(t); for(var k in o||{}) if(k==='text') e.textContent=o[k]; else if(k==='on') e.addEventListener('click',o[k]); else e.setAttribute(k,o[k]); (c||[]).forEach(function(x){e.appendChild(x);}); return e; }
-var LOG=[];
-function log(t){ LOG.push(new Date().toTimeString().slice(0,8)+' '+t+(document.hidden?' [verborgen]':'')); if(LOG.length>600) LOG.shift(); $('log').textContent=LOG.slice(-80).join('\n'); }
+var VER='26/12 15u';
+// Logboek blijft bewaard op het toestel, ook na herladen (laatste 600 regels).
+var LOG=get('log',[]); if(LOG.length) LOG.push('--- nieuwe sessie ---');
+function log(t){ LOG.push(new Date().toLocaleDateString('nl-BE',{day:'numeric',month:'numeric'})+' '+new Date().toTimeString().slice(0,8)+' '+t+(document.hidden?' [verborgen]':'')); while(LOG.length>600) LOG.shift(); put('log',LOG); $('log').textContent=LOG.slice(-80).join('\n'); }
 function show(n){ ['start','ride','end'].forEach(function(x){ $('scr-'+x).hidden=x!==n; }); window.scrollTo(0,0); }
 var msgT=0;
 function msg(t,ms){ $('msg').textContent=t||''; $('msg').hidden=!t; clearTimeout(msgT); if(t&&ms) msgT=setTimeout(function(){ msg(''); },ms); }
@@ -201,6 +214,10 @@ function asleep(){ try{ var b=navigator.bluetooth; if(b&&b.setScreenDimEnabled) 
 
 /* ---- Bluetooth ---- */
 var T={on:false,want:null,sent:null,busy:false,p:0,c:0,s:0,at:0,off:0}, H={on:false,b:0,at:0,hist:[],rr:[]};
+// Laatste hartslag blijft 10 s geldig: korte haperingen van Bluetooth overbruggen (zoals de Edge doet).
+var HR_KEEP=10000;
+function hrNow(n){ return H.at&&(n||Date.now())-H.at<HR_KEEP?H.b:null; }
+function within(p,ms,what){ return Promise.race([p,new Promise(function(_,no){ setTimeout(function(){ no(new Error(what+' duurt te lang')); },ms); })]); }
 function wr(ch,a){ var d=new Uint8Array(a); return ch.writeValueWithResponse?ch.writeValueWithResponse(d):ch.writeValue(d); }
 // Enkel het nieuwste doel telt; er is altijd maar één opdracht onderweg.
 function pump(force){
@@ -211,26 +228,32 @@ function pump(force){
 function setErg(w){ w=Math.max(20,Math.min(900,Math.round(w))); T.want=[5,w&255,w>>8]; T.goal=w; pump(); }
 function setSim(g){ var v=Math.round(g*100)&65535; T.want=[0x11,0,0,v&255,v>>8,40,51]; T.goal=null; pump(); }
 function err(e,w){ var m=e&&e.message||String(e); log(w+': '+(e&&e.name||'')+' '+m); $('con-m').textContent=e&&e.name==='NotFoundError'?'Niets gekozen. Zie je niets in de lijst? Trap even, en sluit de Wahoo-app.':w+' lukte niet: '+m; }
-function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=H.on?(Date.now()-H.at<6000?'Hartslag '+H.b:(Date.now()-H.zero<6000?'Band voelt geen hart: maak nat':'Band stuurt niets')):H.dev?'Hartslag zoeken...':'Verbind hartslag'; $('con-h').className=H.on?'ok':H.dev?'bad':''; }
+function hrText(){ var n=Date.now(); return H.on?(n-H.at<HR_KEEP?'Hartslag '+H.b:(n-(H.zero||0)<6000?'Band voelt geen hart: maak nat':'Band stuurt niets')):H.dev?(hrNow()?'Hartslag '+H.b+', herstellen...':'Hartslag herstellen...'):'Verbind hartslag'; }
+function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=hrText(); $('con-h').className=H.on&&hrNow()?'ok':H.dev?'bad':'';
+  $('conn').textContent=(T.on?'KICKR ok':T.dev?'KICKR zoeken':'KICKR niet verbonden')+' · '+(H.on&&hrNow()?'hartslag ok':H.dev?'hartslag herstellen':'geen hartslag'); }
 async function setupT(){
-  var s=await T.dev.gatt.connect(), v=await s.getPrimaryService(FTMS), cp=await v.getCharacteristic(CP), d=await v.getCharacteristic(IBD);
+  var s=await within(T.dev.gatt.connect(),12000,'KICKR verbinden'), v=await s.getPrimaryService(FTMS), cp=await v.getCharacteristic(CP), d=await v.getCharacteristic(IBD);
   if(T.cp!==cp) cp.addEventListener('characteristicvaluechanged',function(ev){ var x=ev.target.value; if(x.byteLength>2&&x.getUint8(0)===0x80&&x.getUint8(2)!==1){ log('KICKR weigert opdracht '+x.getUint8(1)+' (code '+x.getUint8(2)+')'); } });
   if(T.d!==d) d.addEventListener('characteristicvaluechanged',function(ev){ var r=R.ibd(ev.target.value); T.at=Date.now(); if(r.p!=null) T.p=Math.max(0,r.p); if(r.c!=null) T.c=r.c; if(r.s!=null) T.s=r.s; });
   T.d=d; T.cp=cp; await cp.startNotifications(); await d.startNotifications(); await wr(cp,[0]); await wr(cp,[7]);
   T.on=true; T.busy=false; T.at=Date.now(); chips(); log('KICKR verbonden'); pump(true);
 }
 async function setupH(){
-  var s=await H.dev.gatt.connect(), v=await s.getPrimaryService(HRS), c=await v.getCharacteristic(HRM);
-  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); H.n=(H.n||0)+1; if(H.n<=3) log('Hartslagpakket: '+Array.from(new Uint8Array(ev.target.value.buffer,ev.target.value.byteOffset,ev.target.value.byteLength)).join(' ')); if(!x.bpm){ H.zero=n; return; } if(!H.at||n-H.at>6000) log('Hartslag komt binnen: '+x.bpm); H.b=x.bpm; H.at=n; H.tries=0; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
-  H.c=c; H.n=0; log('Hartslagband: '+(H.dev.name||'zonder naam')); await c.startNotifications(); H.on=true; H.since=Date.now(); H.tries=0; chips(); log('Hartslag verbonden');
+  var s; try{ s=await within(H.dev.gatt.connect(),12000,'Hartslag verbinden'); }catch(e){ try{ H.dev.gatt.disconnect(); }catch(x){} throw e; }
+  var v=await s.getPrimaryService(HRS), c=await v.getCharacteristic(HRM);
+  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); H.n=(H.n||0)+1; if(H.n<=3) log('Hartslagpakket: '+Array.from(new Uint8Array(ev.target.value.buffer,ev.target.value.byteOffset,ev.target.value.byteLength)).join(' ')); if(!x.bpm){ H.zero=n; return; } if(!H.at||n-H.at>5000) log('Hartslag komt binnen: '+x.bpm+(H.at?' (na '+Math.round((n-H.at)/1000)+' s stilte)':'')); H.b=x.bpm; H.at=n; H.sub=false; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
+  H.c=c; H.n=0; log('Hartslagband: '+(H.dev.name||'zonder naam')); await c.startNotifications(); H.on=true; H.since=Date.now(); H.sub=false; chips(); log('Hartslag verbonden');
 }
 function keep(o,setup,name){ return async function(){ if(o.loop) return; o.on=false; o.loop=true; chips(); log(name+' weg'); for(var i=0;o.dev&&!o.on;i++){ await sleep(Math.min(8000,1000+i*1000)); try{ await setup(); }catch(e){ if(i%5===0) log(name+' opnieuw: '+e.message); } } o.loop=false; }; }
 var lostT=keep(T,setupT,'KICKR'),lostH=keep(H,setupH,'Hartslag');
-// Verbonden maar geen hartslag: eerst opnieuw abonneren, daarna opnieuw verbinden.
+// Verbonden maar geen hartslag: na 12 s één keer opnieuw abonneren, pas na 30 s opnieuw verbinden.
+// Zelf verbreken kost op iOS vaak meer dan het oplost, dus niet te snel.
 function hrWatch(){
-  if(!H.on||H.loop) return; var n=Date.now(); chips(); if(n-Math.max(H.at,H.zero||0,H.since||0)<10000) return; H.since=n; H.tries=(H.tries||0)+1;
-  if(H.tries%2){ log('Geen hartslag, opnieuw abonneren'); H.c.startNotifications().catch(function(e){ log('Hartslag: '+e.message); }); }
-  else { log('Geen hartslag, opnieuw verbinden'); var t=H.tries; try{ H.dev.gatt.disconnect(); }catch(e){} lostH().then(function(){ H.tries=t; }); }
+  chips(); if(!H.on||H.loop) return; var n=Date.now(), q=n-Math.max(H.at||0,H.zero||0,H.since||0);
+  if(q<12000) return;
+  if(!H.sub){ H.sub=true; log('Geen hartslag sinds '+Math.round(q/1000)+' s, opnieuw abonneren'); H.c.startNotifications().catch(function(e){ log('Hartslag: '+e.message); }); return; }
+  if(q<30000) return;
+  H.sub=false; H.since=n; log('Geen hartslag sinds 30 s, opnieuw verbinden'); try{ H.dev.gatt.disconnect(); }catch(e){} lostH();
 }
 setInterval(hrWatch,1000);
 function connect(o,opt,setup,lost,name){ audio(); if(!navigator.bluetooth) return; if(o.on) return; $('con-m').textContent=name+' zoeken...';
@@ -255,7 +278,13 @@ $('lib-in').addEventListener('input',function(){ if(this.value.length>20) takeLi
 // mode: w (training), erg, hr, sim. Alle arrays: één waarde per gereden seconde.
 var RIDE=null,last=0,soft=0,idle=0,saveN=0;
 function newRide(o){ RIDE=Object.assign({t0:Date.now(),p:[],c:[],h:[],s:[],w:[],rr:[],laps:[],m:0,i:0,in:0,adj:0,hadj:0,hrOn:false,paused:true,auto:true,begun:false,gap:0,grade:1},o); begin(); }
-function begin(){ audio(); awake(); last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Ga terug, of wacht tot hij er is.'); }
+function begin(){ audio(); awake(); RIDE.live=true; last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Tik op Menu om te verbinden, of wacht tot hij er is.'); }
+// Menu tijdens de rit: startscherm met een kaart terug naar de rit; de rit loopt door.
+function liveCard(){ var r=RIDE; $('live').hidden=!r; $('choose').hidden=!!r; $('libbox').hidden=!!r; if(!r) return; var s=step(); $('con-m').textContent='Je rit loopt door. Viel iets weg, verbind het hier opnieuw.';
+  $('live-t').textContent=(r.paused?'Rit gepauzeerd: ':'Rit loopt: ')+r.name;
+  $('live-s').textContent=fmt(r.p.length)+' gereden'+(s?', stap '+(r.i+1)+' van '+r.steps.length:'')+(T.on&&Date.now()-T.at<4000?', '+T.p+' W':'')+(hrNow()?', hartslag '+H.b:''); }
+$('b-menu').onclick=function(){ $('stopq').hidden=true; show('start'); refresh(); };
+$('live-go').onclick=function(){ show('ride'); draw(); render(); };
 function startW(w){ var r=get('recent',[]).filter(function(c){return c!==w[0];}); r.unshift(w[0]); put('recent',r.slice(0,5)); newRide({mode:'w',code:w[0],name:w[0]+' '+w[1],steps:w[2],ftp:LIB.ftp}); }
 $('free-erg').onclick=function(){ newRide({mode:'erg',name:'Vast vermogen',base:LIB?Math.round(LIB.ftp*.65):130}); };
 $('free-sim').onclick=function(){ newRide({mode:'sim',name:'Vrije rit'}); };
@@ -272,10 +301,11 @@ function steer(){ var t=target(); if(t==null){ setSim(RIDE.grade); return; } if(
 function nextStep(){ if(RIDE.mode!=='w') { RIDE.laps.push([RIDE.p.length,'Ronde '+(RIDE.laps.length+1)]); msg('Ronde '+RIDE.laps.length,2000); return; } if(RIDE.i+1>=RIDE.steps.length){ finish(); return; } RIDE.i++; RIDE.in=0; RIDE.hadj=0; RIDE.hrAt=0; RIDE.laps.push([RIDE.p.length,step()[0]]); beep(2); steer(); draw(); render(); }
 function pause(v,auto){ if(RIDE.paused===v) return; RIDE.paused=v; RIDE.auto=!!auto; if(!v){ soft=15; if(!RIDE.begun){ RIDE.begun=true; RIDE.t0=Date.now(); RIDE.laps.push([0,RIDE.mode==='w'?step()[0]:'Start']); } beep(1); } else save(); log(v?'Pauze'+(auto?' (vanzelf)':''):'Rijden'); steer(); render(); }
 function tick(){
-  if(!RIDE||$('scr-ride').hidden) return;
+  if(!RIDE||!RIDE.live) return; // de rit loopt door, ook als je in het menu kijkt
   var n=Date.now(),e=Math.floor((n-last)/1000); if(e<1) return; last+=e*1000;
   if(e>5){ if(!RIDE.paused) RIDE.gap+=e; log('Pagina stond '+e+' s stil'); msg('De pagina stond '+e+' s stil. Laat het scherm aan.',8000); awake(); e=1; }
-  var fresh=T.on&&n-T.at<4000,p=fresh?T.p:0,c=fresh?T.c:0,h=H.on&&n-H.at<6000?H.b:null,moving=c>20||p>25;
+  var fresh=T.on&&n-T.at<4000,p=fresh?T.p:0,c=fresh?T.c:0,h=hrNow(n),moving=c>20||p>25;
+  if(!RIDE.paused&&H.dev){ if(h==null){ RIDE.hgap=(RIDE.hgap||0)+e; if(!RIDE.hoff){ RIDE.hoff=1; log('Hartslag ontbreekt in de rit'); } } else if(RIDE.hoff){ RIDE.hoff=0; log('Hartslag terug in de rit'); } }
   if(RIDE.paused){ if(RIDE.auto&&moving) pause(false); }
   else if(fresh&&!moving){ idle+=e; if(idle>=5){ idle=0; pause(true,true); } } else idle=0;
   if(!RIDE.paused) for(var k=0;k<e&&RIDE&&!RIDE.paused;k++){
@@ -285,7 +315,7 @@ function tick(){
     hrTick(n); watch(p,c);
   }
   if(++saveN%5===0&&!RIDE.paused) save();
-  render();
+  if(!$('scr-ride').hidden) render(); else if(!$('scr-start').hidden) liveCard();
 }
 function hrTick(n){ var g=hrRange(); if(!RIDE.hrOn||!g||soft>0) return; RIDE.hrAt=(RIDE.hrAt||0)+1; if(RIDE.hrAt<(RIDE.hrInit?30:90)) { if(RIDE.hrAt<10||!H.b||H.b<=g[1]+10) return; }
   var a=R.avg(H.hist.filter(function(x){return n-x[0]<=15000;}).map(function(x){return x[1];})); RIDE.hrAt=0; RIDE.hrInit=true; if(a==null){ msg('Geen hartslag, het wattage blijft staan.',5000); return; }
@@ -305,7 +335,7 @@ function render(){
   var nx=r.mode==='w'&&r.steps[r.i+1]; $('stepsub').textContent=s?'Stap '+(r.i+1)+' van '+r.steps.length+(nx?', hierna '+nx[0]+(nx[2]==='p'?' '+R.stepWatt(nx,r.ftp)+' W':' vrij')+', '+fmt(nx[1]):', laatste stap'):r.mode==='hr'?'tot '+r.max+' W':'Volgende = nieuwe ronde';
   $('clock').textContent=fmt(s?s[1]-r.in:r.p.length); var fresh=T.on&&Date.now()-T.at<4000,p=fresh?T.p:0;
   $('v-p').textContent=fresh?p:'-'; $('l-p').textContent=t==null?'watt, helling '+String(r.grade).replace('.',',')+'%':'watt, doel '+t+(r.adj&&r.mode!=='hr'?' ('+(r.adj>0?'+':'')+r.adj+')':''); $('v-p').className=t==null||r.paused||soft>0?'':p<t*.9?'low':p>t*1.1?'high':'good';
-  var hv=H.on&&Date.now()-H.at<6000; $('v-h').textContent=hv?H.b:'-'; $('l-h').textContent=g?'hartslag, '+(r.mode==='hr'?'doel '+r.goal:g[0]+' tot '+g[1]):'hartslag'; $('v-h').className=!hv||!g?'':H.b>g[1]?'high':H.b<g[0]?'low':'good';
+  var hv=hrNow()!=null, old=hv&&Date.now()-H.at>3000; $('v-h').textContent=hv?H.b:'-'; $('l-h').textContent=(H.dev&&!H.on?'hartslag herstellen':'hartslag')+(g?', '+(r.mode==='hr'?'doel '+r.goal:g[0]+' tot '+g[1]):''); $('v-h').className=(!hv||!g?'':H.b>g[1]?'high':H.b<g[0]?'low':'good')+(old?' stale':'');
   $('v-c').textContent=fresh?Math.round(T.c):'-'; $('v-t').textContent=fmt(r.p.length);
   if(s){ var left=s[1]-r.in; for(var i=r.i+1;i<r.steps.length;i++) left+=r.steps[i][1]; $('l-t').textContent='nog '+fmt(left); } else $('l-t').textContent='totaal';
   var u=r.mode==='hr'?['- 1 slag','+ 1 slag']:t==null?['- 0,5%','+ 0,5%']:['- 5 W','+ 5 W']; $('b-min').textContent=u[0]; $('b-plus').textContent=u[1]; $('b-next').textContent=r.mode==='w'?'Volgende':'Ronde';
@@ -319,7 +349,7 @@ function draw(){ var v=$('prof'),r=RIDE; v.style.display=r.mode==='w'?'':'none';
 var END=null;
 function finish(){ var r=RIDE; RIDE=null; $('dark').hidden=true; asleep(); put('cur',null); msg(''); if(T.on){ setErg(50); } if(!r||r.p.length<30){ show('start'); refresh(); return; } r.p=r.p.map(function(x){return x||0;}); beep(3,660);
   var o=get('old',[]); o.unshift(r); while(o.length>5) o.pop(); while(o.length>1&&!put('old',o)) o.pop(); openEnd(r); log('Rit klaar, '+fmt(r.p.length)); }
-function openEnd(r){ END=r; var a=R.act(r),k=[['Duur',fmt(r.p.length)],['Gemiddeld',a.ap+' W'],['Genormaliseerd',a.np+' W']]; if(a.avghr) k.push(['Hartslag',a.avghr+', hoogste '+a.maxhr]); k.push(['Hartslagvariatie',a.hrv?(r.rr.length+' slagen bewaard'):'geen']); if(r.gap) k.push(['Pagina stond stil',r.gap+' s, niet meegeteld']);
+function openEnd(r){ END=r; var a=R.act(r),k=[['Duur',fmt(r.p.length)],['Gemiddeld',a.ap+' W'],['Genormaliseerd',a.np+' W']]; if(a.avghr) k.push(['Hartslag',a.avghr+', hoogste '+a.maxhr]); if(r.hgap) k.push(['Hartslag ontbrak',fmt(r.hgap)]); k.push(['Hartslagvariatie',a.hrv?(r.rr.length+' slagen bewaard'):'geen']); if(r.gap) k.push(['Pagina stond stil',r.gap+' s, niet meegeteld']);
   $('e-name').textContent=r.name; $('e-kv').replaceChildren.apply($('e-kv'),[].concat.apply([],k.map(function(x){return [el('span',{text:x[0]}),el('b',{text:x[1]})];})));
   $('e-rpe').replaceChildren.apply($('e-rpe'),[1,2,3,4,5,6,7,8,9,10].map(function(n){ return el('button',{text:String(n),'aria-pressed':String(r.rpe===n),on:function(){ r.rpe=n; var o=get('old',[]); o.forEach(function(x){ if(x.t0===r.t0) x.rpe=n; }); put('old',o); openEnd(r); }}); })); $('e-txt').hidden=true; $('e-msg').textContent='Daarna in Souplesse: Rijden, en plak in het vak Rit.'; show('end'); }
 function copy(t,ok,no){ try{ navigator.clipboard.writeText(t).then(ok,no); }catch(e){ no(); } }
@@ -327,11 +357,11 @@ $('e-copy').onclick=function(){ var t='SOUPLESSE-RIT1:'+JSON.stringify(R.act(END
 $('e-fit').onclick=function(){ var a=R.act(END),n=a.id+'.fit',b=new Blob([R.fit(END)],{type:'application/octet-stream'}),f; try{ f=new File([b],n,{type:b.type}); }catch(e){} function dl(){ var l=el('a',{href:URL.createObjectURL(b),download:n}); document.body.appendChild(l); l.click(); l.remove(); } if(f&&navigator.canShare&&navigator.canShare({files:[f]})) navigator.share({files:[f]}).catch(function(e){ if(e.name!=='AbortError') dl(); }); else dl(); };
 $('e-home').onclick=function(){ show('start'); refresh(); };
 $('log-copy').onclick=function(){ copy(LOG.join('\n'),function(){ $('log-copy').textContent='Gekopieerd'; },function(){ $('log-copy').textContent='Kopiëren mag niet'; }); };
-function refresh(){ renderLib(); var c=get('cur',null); $('resume').hidden=!c; if(c) $('resume-t').textContent=c.name+', '+fmt(c.p.length)+' gereden.'; var o=get('old',[]); $('oldbox').hidden=!o.length; $('old').replaceChildren.apply($('old'),o.map(function(r){ var a=new Date(r.t0); return el('button',{class:'w',on:function(){ openEnd(r); }},[el('span',{text:r.name}),el('small',{text:a.getDate()+'/'+(a.getMonth()+1)+', '+Math.round(r.p.length/60)+' min'})]); })); }
+function refresh(){ renderLib(); liveCard(); var c=RIDE?null:get('cur',null); $('resume').hidden=!c; if(c) $('resume-t').textContent=c.name+', '+fmt(c.p.length)+' gereden.'; var o=get('old',[]); $('oldbox').hidden=!o.length||!!RIDE; $('old').replaceChildren.apply($('old'),o.map(function(r){ var a=new Date(r.t0); return el('button',{class:'w',on:function(){ openEnd(r); }},[el('span',{text:r.name}),el('small',{text:a.getDate()+'/'+(a.getMonth()+1)+', '+Math.round(r.p.length/60)+' min'})]); })); }
 $('res-go').onclick=function(){ RIDE=get('cur',null); RIDE.paused=true; RIDE.auto=true; begin(); }; $('res-end').onclick=function(){ RIDE=get('cur',null); finish(); };
 document.addEventListener('visibilitychange',function(){ if(document.hidden){ log('Pagina verborgen'); save(); } else { log('Pagina zichtbaar'); if(RIDE) awake(); } });
 window.addEventListener('pagehide',save);
-$('nobt').hidden=!!navigator.bluetooth; log('Start, Bluetooth '+(navigator.bluetooth?'ja':'nee')+', '+navigator.userAgent);
+$('ver').textContent=VER; $('nobt').hidden=!!navigator.bluetooth; log('Start versie '+VER+', Bluetooth '+(navigator.bluetooth?'ja':'nee')+', '+navigator.userAgent);
 setInterval(tick,250); chips(); refresh();
 })();
 </script>
