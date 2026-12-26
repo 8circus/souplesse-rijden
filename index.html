@@ -43,6 +43,8 @@ svg{display:block;width:100%;height:56px}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px}.kv b{text-align:right}
 .rpe{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #log{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;color:var(--muted)}
+#dark{position:fixed;inset:0;z-index:50;background:#000;color:#555;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;touch-action:manipulation}
+#dark[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -74,6 +76,8 @@ svg{display:block;width:100%;height:56px}
   </div>
   <div class="row"><button id="b-min">- 5 W</button><button id="b-plus">+ 5 W</button><button id="b-next">Volgende</button></div>
   <div class="row"><button id="b-hr" aria-pressed="false">Hartslag bewaken</button><button id="b-pause">Pauze</button><button id="b-stop" class="bad">Stop</button></div>
+  <button id="b-dark">Zwart scherm (spaart batterij)</button>
+  <div id="dark" hidden><span id="dark-t" class="num"></span><small>Tik om terug te keren</small></div>
   <div class="card" id="stopq" hidden><h2>Rit afsluiten?</h2><div class="row"><button class="primary" id="stop-yes">Afsluiten</button><button id="stop-no">Verder rijden</button></div></div>
 </main>
 
@@ -189,9 +193,11 @@ var ac=null,wl=null;
 function audio(){ try{ ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); }catch(e){} }
 function beep(n,f){ if(!ac) return; try{ for(var i=0;i<n;i++){ var t=ac.currentTime+i*.22,o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=f||880; g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.4,t+.01); g.gain.exponentialRampToValueAtTime(.0001,t+.15); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+.17); } }catch(e){} }
 function awake(){
-  try{ var b=navigator.bluetooth; if(b&&b.setScreenDimEnabled){ b.setScreenDimEnabled(true); log('Scherm: Bluefy-functie gevraagd'); } }catch(e){ log('Scherm Bluefy: '+e.message); }
+  try{ var b=navigator.bluetooth; if(b&&b.setScreenDimEnabled){ b.setScreenDimEnabled(false); log('Scherm: Bluefy gevraagd niet te dimmen'); } }catch(e){ log('Scherm Bluefy: '+e.message); }
   if('wakeLock' in navigator&&(!wl||wl.released)) navigator.wakeLock.request('screen').then(function(x){ wl=x; log('Scherm: Wake Lock aan'); }).catch(function(e){ log('Wake Lock: '+e.message); });
 }
+
+function asleep(){ try{ var b=navigator.bluetooth; if(b&&b.setScreenDimEnabled) b.setScreenDimEnabled(true); if(wl&&!wl.released) wl.release(); }catch(e){} }
 
 /* ---- Bluetooth ---- */
 var T={on:false,want:null,sent:null,busy:false,p:0,c:0,s:0,at:0,off:0}, H={on:false,b:0,at:0,hist:[],rr:[]};
@@ -284,6 +290,7 @@ function bump(d){ if(RIDE.mode==='sim'||target()==null){ RIDE.grade=Math.max(-2,
 $('b-min').onclick=function(){ bump(-5); }; $('b-plus').onclick=function(){ bump(5); }; $('b-next').onclick=function(){ if(RIDE.begun) nextStep(); };
 $('b-pause').onclick=function(){ audio(); if(RIDE.paused) pause(false); else pause(true,false); };
 $('b-hr').onclick=function(){ RIDE.hrOn=!RIDE.hrOn; RIDE.hadj=0; RIDE.hrAt=60; steer(); render(); };
+$('b-dark').onclick=function(){ $('dark').hidden=false; render(); }; $('dark').onclick=function(){ $('dark').hidden=true; };
 $('b-stop').onclick=function(){ $('stopq').hidden=false; $('stopq').scrollIntoView(); }; $('stop-no').onclick=function(){ $('stopq').hidden=true; }; $('stop-yes').onclick=function(){ finish(); };
 function render(){
   var r=RIDE; if(!r) return; var s=step(),t=target(),g=hrRange();
@@ -296,13 +303,14 @@ function render(){
   if(s){ var left=s[1]-r.in; for(var i=r.i+1;i<r.steps.length;i++) left+=r.steps[i][1]; $('l-t').textContent='nog '+fmt(left); } else $('l-t').textContent='totaal';
   var u=r.mode==='hr'?['- 1 slag','+ 1 slag']:t==null?['- 0,5%','+ 0,5%']:['- 5 W','+ 5 W']; $('b-min').textContent=u[0]; $('b-plus').textContent=u[1]; $('b-next').textContent=r.mode==='w'?'Volgende':'Ronde';
   $('b-hr').hidden=r.mode!=='w'; $('b-hr').disabled=!g; $('b-hr').setAttribute('aria-pressed',String(!!(r.hrOn&&g))); $('b-pause').textContent=r.paused?'Start':'Pauze';
+  if(!$('dark').hidden) $('dark-t').textContent=$('clock').textContent+'  '+$('v-p').textContent+' W  '+$('v-h').textContent+' bpm';
   var cur=document.getElementById('pcur'); if(cur&&s){ var d=0; for(i=0;i<r.i;i++) d+=r.steps[i][1]; cur.setAttribute('x',(d+r.in)/r.tot*1000-3); }
 }
 function draw(){ var v=$('prof'),r=RIDE; v.style.display=r.mode==='w'?'':'none'; if(r.mode!=='w') return; r.tot=r.steps.reduce(function(a,s){return a+s[1];},0); var x=0,out=''; r.steps.forEach(function(s,i){ var q=s[2]==='o'?60:(s[3]+s[4])/2,h=Math.max(12,Math.min(100,q/1.6)),z=s[2]==='o'?1:q<=55?1:q<=75?2:q<=90?3:q<=105?4:q<=120?5:6,w=s[1]/r.tot*1000; out+='<rect x="'+x+'" y="'+(100-h)+'" width="'+Math.max(1,w-1)+'" height="'+h+'" fill="var(--z'+z+')" opacity="'+(i<r.i?.35:1)+'"/>'; x+=w; }); v.innerHTML=out+'<rect id="pcur" y="0" width="6" height="100" fill="var(--fg)"/>'; }
 
 /* ---- afsluiten ---- */
 var END=null;
-function finish(){ var r=RIDE; RIDE=null; put('cur',null); msg(''); if(T.on){ setErg(50); } if(!r||r.p.length<30){ show('start'); refresh(); return; } r.p=r.p.map(function(x){return x||0;}); beep(3,660);
+function finish(){ var r=RIDE; RIDE=null; $('dark').hidden=true; asleep(); put('cur',null); msg(''); if(T.on){ setErg(50); } if(!r||r.p.length<30){ show('start'); refresh(); return; } r.p=r.p.map(function(x){return x||0;}); beep(3,660);
   var o=get('old',[]); o.unshift(r); while(o.length>5) o.pop(); while(o.length>1&&!put('old',o)) o.pop(); openEnd(r); log('Rit klaar, '+fmt(r.p.length)); }
 function openEnd(r){ END=r; var a=R.act(r),k=[['Duur',fmt(r.p.length)],['Gemiddeld',a.ap+' W'],['Genormaliseerd',a.np+' W']]; if(a.avghr) k.push(['Hartslag',a.avghr+', hoogste '+a.maxhr]); k.push(['Hartslagvariatie',a.hrv?(r.rr.length+' slagen bewaard'):'geen']); if(r.gap) k.push(['Pagina stond stil',r.gap+' s, niet meegeteld']);
   $('e-name').textContent=r.name; $('e-kv').replaceChildren.apply($('e-kv'),[].concat.apply([],k.map(function(x){return [el('span',{text:x[0]}),el('b',{text:x[1]})];})));
