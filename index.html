@@ -228,7 +228,7 @@ function keep(o,setup,name){ return async function(){ if(o.loop) return; o.on=fa
 var lostT=keep(T,setupT,'KICKR'),lostH=keep(H,setupH,'Hartslag');
 // Verbonden maar geen hartslag: eerst opnieuw abonneren, daarna opnieuw verbinden.
 function hrWatch(){
-  if(!H.on||H.loop) return; var n=Date.now(); chips(); if(n-Math.max(H.at,H.since||0)<10000) return; H.since=n; H.tries=(H.tries||0)+1;
+  if(!H.on||H.loop) return; var n=Date.now(); chips(); if(n-Math.max(H.at,H.zero||0,H.since||0)<10000) return; H.since=n; H.tries=(H.tries||0)+1;
   if(H.tries%2){ log('Geen hartslag, opnieuw abonneren'); H.c.startNotifications().catch(function(e){ log('Hartslag: '+e.message); }); }
   else { log('Geen hartslag, opnieuw verbinden'); var t=H.tries; try{ H.dev.gatt.disconnect(); }catch(e){} lostH().then(function(){ H.tries=t; }); }
 }
