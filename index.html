@@ -211,7 +211,7 @@ function pump(force){
 function setErg(w){ w=Math.max(20,Math.min(900,Math.round(w))); T.want=[5,w&255,w>>8]; T.goal=w; pump(); }
 function setSim(g){ var v=Math.round(g*100)&65535; T.want=[0x11,0,0,v&255,v>>8,40,51]; T.goal=null; pump(); }
 function err(e,w){ var m=e&&e.message||String(e); log(w+': '+(e&&e.name||'')+' '+m); $('con-m').textContent=e&&e.name==='NotFoundError'?'Niets gekozen. Zie je niets in de lijst? Trap even, en sluit de Wahoo-app.':w+' lukte niet: '+m; }
-function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=H.on?'Hartslag verbonden':H.dev?'Hartslag zoeken...':'Verbind hartslag'; $('con-h').className=H.on?'ok':H.dev?'bad':''; }
+function chips(){ $('con-t').textContent=T.on?'KICKR verbonden':T.dev?'KICKR zoeken...':'Verbind KICKR'; $('con-t').className=T.on?'ok':T.dev?'bad':''; $('con-h').textContent=H.on?(Date.now()-H.at<6000?'Hartslag '+H.b:'Hartslag verbonden, nog geen slag'):H.dev?'Hartslag zoeken...':'Verbind hartslag'; $('con-h').className=H.on?'ok':H.dev?'bad':''; }
 async function setupT(){
   var s=await T.dev.gatt.connect(), v=await s.getPrimaryService(FTMS), cp=await v.getCharacteristic(CP), d=await v.getCharacteristic(IBD);
   if(T.cp!==cp) cp.addEventListener('characteristicvaluechanged',function(ev){ var x=ev.target.value; if(x.byteLength>2&&x.getUint8(0)===0x80&&x.getUint8(2)!==1){ log('KICKR weigert opdracht '+x.getUint8(1)+' (code '+x.getUint8(2)+')'); } });
@@ -221,11 +221,18 @@ async function setupT(){
 }
 async function setupH(){
   var s=await H.dev.gatt.connect(), v=await s.getPrimaryService(HRS), c=await v.getCharacteristic(HRM);
-  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); if(!x.bpm) return; H.b=x.bpm; H.at=n; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
-  H.c=c; await c.startNotifications(); H.on=true; chips(); log('Hartslag verbonden');
+  if(H.c!==c) c.addEventListener('characteristicvaluechanged',function(ev){ var x=R.hrm(ev.target.value),n=Date.now(); if(!x.bpm) return; if(!H.at||n-H.at>6000) log('Hartslag komt binnen: '+x.bpm); H.b=x.bpm; H.at=n; H.tries=0; H.hist.push([n,x.bpm]); while(H.hist.length&&n-H.hist[0][0]>60000) H.hist.shift(); if(RIDE&&!RIDE.paused) x.rr.forEach(function(q){ if(q>250&&q<2200) RIDE.rr.push([RIDE.p.length,q]); }); });
+  H.c=c; await c.startNotifications(); H.on=true; H.since=Date.now(); H.tries=0; chips(); log('Hartslag verbonden');
 }
 function keep(o,setup,name){ return async function(){ if(o.loop) return; o.on=false; o.loop=true; chips(); log(name+' weg'); for(var i=0;o.dev&&!o.on;i++){ await sleep(Math.min(8000,1000+i*1000)); try{ await setup(); }catch(e){ if(i%5===0) log(name+' opnieuw: '+e.message); } } o.loop=false; }; }
 var lostT=keep(T,setupT,'KICKR'),lostH=keep(H,setupH,'Hartslag');
+// Verbonden maar geen hartslag: eerst opnieuw abonneren, daarna opnieuw verbinden.
+function hrWatch(){
+  if(!H.on||H.loop) return; var n=Date.now(); chips(); if(n-Math.max(H.at,H.since||0)<10000) return; H.since=n; H.tries=(H.tries||0)+1;
+  if(H.tries%2){ log('Geen hartslag, opnieuw abonneren'); H.c.startNotifications().catch(function(e){ log('Hartslag: '+e.message); }); }
+  else { log('Geen hartslag, opnieuw verbinden'); var t=H.tries; try{ H.dev.gatt.disconnect(); }catch(e){} lostH().then(function(){ H.tries=t; }); }
+}
+setInterval(hrWatch,1000);
 function connect(o,opt,setup,lost,name){ audio(); if(!navigator.bluetooth) return; if(o.on) return; $('con-m').textContent=name+' zoeken...';
   navigator.bluetooth.requestDevice(opt).then(function(d){ if(o.dev!==d) d.addEventListener('gattserverdisconnected',lost); o.dev=d; chips(); return setup(); }).then(function(){ $('con-m').textContent=T.on&&H.on?'Alles verbonden. Kies je training.':T.on?'KICKR verbonden. Nu je hartslag.':'Hartslag verbonden. Nu de KICKR.'; }).catch(function(e){ if(!o.on) o.dev=null; chips(); err(e,name); }); }
 $('con-t').onclick=function(){ connect(T,{filters:[{services:[FTMS]},{namePrefix:'KICKR'}],optionalServices:[FTMS,CPS]},setupT,lostT,'KICKR'); };
@@ -248,7 +255,7 @@ $('lib-in').addEventListener('input',function(){ if(this.value.length>20) takeLi
 // mode: w (training), erg, hr, sim. Alle arrays: één waarde per gereden seconde.
 var RIDE=null,last=0,soft=0,idle=0,saveN=0;
 function newRide(o){ RIDE=Object.assign({t0:Date.now(),p:[],c:[],h:[],s:[],w:[],rr:[],laps:[],m:0,i:0,in:0,adj:0,hadj:0,hrOn:false,paused:true,auto:true,begun:false,gap:0,grade:1},o); begin(); }
-function begin(){ audio(); awake(); last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Ga terug met Stop, of wacht tot hij er is.'); }
+function begin(){ audio(); awake(); last=Date.now(); idle=0; $('stopq').hidden=true; show('ride'); draw(); render(); if(!T.on) msg('KICKR nog niet verbonden. Ga terug, of wacht tot hij er is.'); }
 function startW(w){ var r=get('recent',[]).filter(function(c){return c!==w[0];}); r.unshift(w[0]); put('recent',r.slice(0,5)); newRide({mode:'w',code:w[0],name:w[0]+' '+w[1],steps:w[2],ftp:LIB.ftp}); }
 $('free-erg').onclick=function(){ newRide({mode:'erg',name:'Vast vermogen',base:LIB?Math.round(LIB.ftp*.65):130}); };
 $('free-sim').onclick=function(){ newRide({mode:'sim',name:'Vrije rit'}); };
@@ -291,7 +298,7 @@ $('b-min').onclick=function(){ bump(-5); }; $('b-plus').onclick=function(){ bump
 $('b-pause').onclick=function(){ audio(); if(RIDE.paused) pause(false); else pause(true,false); };
 $('b-hr').onclick=function(){ RIDE.hrOn=!RIDE.hrOn; RIDE.hadj=0; RIDE.hrAt=60; steer(); render(); };
 $('b-dark').onclick=function(){ $('dark').hidden=false; render(); }; $('dark').onclick=function(){ $('dark').hidden=true; };
-$('b-stop').onclick=function(){ $('stopq').hidden=false; $('stopq').scrollIntoView(); }; $('stop-no').onclick=function(){ $('stopq').hidden=true; }; $('stop-yes').onclick=function(){ finish(); };
+$('b-stop').onclick=function(){ if(!RIDE.p.length){ finish(); return; } $('stopq').hidden=false; $('stopq').scrollIntoView(); }; $('stop-no').onclick=function(){ $('stopq').hidden=true; }; $('stop-yes').onclick=function(){ finish(); };
 function render(){
   var r=RIDE; if(!r) return; var s=step(),t=target(),g=hrRange();
   $('stepname').textContent=(r.paused?(r.begun?'Pauze: ':'Begin te trappen: '):'')+(s?s[0]:r.name);
@@ -302,7 +309,7 @@ function render(){
   $('v-c').textContent=fresh?Math.round(T.c):'-'; $('v-t').textContent=fmt(r.p.length);
   if(s){ var left=s[1]-r.in; for(var i=r.i+1;i<r.steps.length;i++) left+=r.steps[i][1]; $('l-t').textContent='nog '+fmt(left); } else $('l-t').textContent='totaal';
   var u=r.mode==='hr'?['- 1 slag','+ 1 slag']:t==null?['- 0,5%','+ 0,5%']:['- 5 W','+ 5 W']; $('b-min').textContent=u[0]; $('b-plus').textContent=u[1]; $('b-next').textContent=r.mode==='w'?'Volgende':'Ronde';
-  $('b-hr').hidden=r.mode!=='w'; $('b-hr').disabled=!g; $('b-hr').setAttribute('aria-pressed',String(!!(r.hrOn&&g))); $('b-pause').textContent=r.paused?'Start':'Pauze';
+  $('b-hr').hidden=r.mode!=='w'; $('b-hr').disabled=!g; $('b-hr').setAttribute('aria-pressed',String(!!(r.hrOn&&g))); $('b-pause').textContent=r.paused?'Start':'Pauze'; $('b-stop').textContent=r.p.length?'Stop':'Terug';
   if(!$('dark').hidden) $('dark-t').textContent=$('clock').textContent+'  '+$('v-p').textContent+' W  '+$('v-h').textContent+' bpm';
   var cur=document.getElementById('pcur'); if(cur&&s){ var d=0; for(i=0;i<r.i;i++) d+=r.steps[i][1]; cur.setAttribute('x',(d+r.in)/r.tot*1000-3); }
 }
