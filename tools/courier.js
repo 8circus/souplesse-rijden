@@ -65,9 +65,13 @@ for (const f of files) {
     if (cut && a.d < cut) return say('te oud, overgeslagen');
     if (a.kind === 'loop') {
       if (!Array.isArray(st.rides)) st.rides = [];
-      if (st.rides.some((x) => x.kind === 'loop' && x.d === a.d)) return say('stond er al');
-      const sec = a.km > 0 ? Math.round(a.min * 60 / a.km) : 0;
-      st.rides.push({ id, kind: 'loop', d: a.d, min: Math.round(a.min), rpe: null, verdict: 'ok', src: 'garmin', note: [a.km ? String(a.km).replace('.', ',') + ' km' : '', sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + '/km' : '', a.avghr ? 'gem. hartslag ' + a.avghr : ''].filter(Boolean).join(', ') });
+      // Zelfde loop al met de hand of via intervals.icu in de app: aanvullen met de cijfers van het horloge; RPE, kar en notitie blijven.
+      const run = {}, s1 = mn(a.start); ['start', 'km', 'avghr', 'maxhr', 'hrs', 'sp', 'band'].forEach((k) => { if (a[k] != null) run[k] = a[k]; });
+      const day = st.rides.filter((x) => x.kind === 'loop' && x.d === a.d), old = day.find((x) => (x.start && s1 != null ? Math.abs(mn(x.start) - s1) <= 20 : Math.abs((x.min || 0) - a.min) <= 10));
+      if (day.length && !old && !a.sp && !a.ts) return say('stond er al');
+      const r = old || { id, kind: 'loop', d: a.d, rpe: null, verdict: 'ok', src: 'garmin' }; Object.assign(r, run, { min: Math.round(a.min * 10) / 10 }); if (old) r.gcId = id; else st.rides.push(r);
+      if (a.ts && CORE.attachSeries) addSeries(r, a.ts, true);
+      if (old) { out.changed = true; return say('aangevuld'); }
       out.changed = true; return say('nieuw');
     }
     const s0 = mn(a.start), same = st.acts.filter((x) => x.d === a.d && ((mn(x.start) != null && s0 != null && Math.abs(mn(x.start) - s0) <= 20) || (x.src === 'icu' && x.kind === a.kind && Math.abs((x.min || 0) - a.min) < 5)));
