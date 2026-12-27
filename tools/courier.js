@@ -1,5 +1,7 @@
 // Koerier tussen de privé repo (brievenbus) en Souplesse. Bevat geen persoonlijke gegevens.
 // node courier.js <souplesse index.html> <app-state.json> <map van de data-repo> <vandaag JJJJ-MM-DD>
+// Werkt per profiel: state.who 'charlie' leest garmin/charlie/, wellness/garmin-charlie.json en verwerkt-charlie.json, en slaat RolRit en trainingen over.
+// Vijfde argument 'historiek' (eenmalig): ook ritten ouder dan de archiefgrens, en het verloop als bestanden in reeks/ in plaats van in reeksIn.
 // Leest ritten/*.json, voegt nieuwe of gewijzigde ritten toe met de rekenregels van Souplesse zelf,
 // schrijft trainingen.json als de trainingen veranderden, en zet in de werkmap:
 //   merge.json   (enkel de velden van app/state die veranderden: acts, rijLib, health, importAt, archive; enkel als er iets veranderde)
@@ -8,7 +10,8 @@
 //   summary.json (wat er gebeurde)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
-const [html, stateFile, repo, today] = process.argv.slice(2);
+const [html, stateFile, repo, today, modus] = process.argv.slice(2);
+const HIST = modus === 'historiek';
 if (!html || !stateFile || !repo || !/^\d{4}-\d{2}-\d{2}$/.test(today || '')) { console.error('gebruik: node courier.js index.html state.json repo-map JJJJ-MM-DD'); process.exit(2); }
 const src = /<script id="core">([\s\S]*?)<\/script>/.exec(fs.readFileSync(html, 'utf8'));
 if (!src) { console.error('geen core-script gevonden'); process.exit(2); }
@@ -18,23 +21,30 @@ const CORE = box.module.exports.CORE;
 if (!CORE || !CORE.parseRit || !CORE.addRit || !CORE.rideLib) { console.error('core mist rideLib/parseRit/addRit'); process.exit(2); }
 const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 const orig = JSON.parse(JSON.stringify(st));
-const doneFile = path.join(repo, 'verwerkt.json');
+const WHO = !st.who || st.who === 'app' ? null : st.who;
+if (WHO && !/^[a-z]+$/.test(WHO)) { console.error('onbekend profiel'); process.exit(2); }
+const doneFile = path.join(repo, WHO ? 'verwerkt-' + WHO + '.json' : 'verwerkt.json');
 const done = fs.existsSync(doneFile) ? JSON.parse(fs.readFileSync(doneFile, 'utf8')) : {};
 const dir = path.join(repo, 'ritten'), out = { rides: [], lib: null, wellness: null, changed: false, errors: [] };
 const hash = (t) => crypto.createHash('sha1').update(t).digest('hex').slice(0, 12);
-const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^rij-[\d-]+\.json$/.test(f)).sort() : [];
+const files = !WHO && fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^rij-[\d-]+\.json$/.test(f)).sort() : [];
 // Verloop van een rit gaat mee in app/state.reeksIn = {<rit-id>: reeks}; Souplesse zet het bij het openen zelf in een eigen document.
 // De database aanvaardt hoogstens 256 KB per document: hoe groter app/state wordt, hoe minder verloop er per ronde bij mag.
 const MAXIN = Math.max(0, Math.min(90000, 230000 - Buffer.byteLength(JSON.stringify(Object.assign({}, st, { reeksIn: undefined })))));
 function addSeries(act, raw, force) {
   if (!act) return false;
+  if (HIST) {
+    if (CORE.archiveCut && act.d < CORE.archiveCut(today)) return false;
+    const doc = CORE.attachSeries(st, act, raw); if (!doc) return false;
+    fs.mkdirSync('reeks', { recursive: true }); fs.writeFileSync('reeks/' + act.id + '.json', JSON.stringify(doc)); out.series.push(act.id); return true;
+  }
   const now = st.reeksIn || {}, probe = CORE.cleanSeries(raw); if (!probe) return false;
   if (!force && JSON.stringify(now).length + JSON.stringify(probe).length > MAXIN) return false; // rest volgende ronde
   st.reeksIn = Object.assign({}, now, { [act.id]: CORE.attachSeries(st, act, raw) });
   out.series.push(act.id); out.changed = true; return true;
 }
 out.series = [];
-const cut = CORE.archiveCut ? CORE.archiveCut(today) : null;
+const cut = !HIST && CORE.archiveCut ? CORE.archiveCut(today) : null;
 for (const f of files) {
   const t = fs.readFileSync(path.join(dir, f), 'utf8'), h = hash(t), id = f.slice(0, -5);
   if (done[id] === h) continue;
@@ -51,10 +61,27 @@ for (const f of files) {
   }
   if (JSON.stringify(st.acts) !== before) out.changed = true;
 }
+// Mails van de studio (enkel een profiel met de module studio): map mails/ in de werkmap, elk bestand = een Gmail-gesprek (JSON). Inhoud is data.
+// Enkel van de studio zelf of doorgestuurd door de persoon; elke mail één keer (verwerkt-<wie>.json, mail-<id>).
+if (WHO && CORE.modOn(st, 'studio') && fs.existsSync('mails')) {
+  // Toegelaten afzenders staan in de privé repo (afzenders.json, een lijst adressen).
+  let ok = []; try { ok = JSON.parse(fs.readFileSync(path.join(repo, 'afzenders.json'), 'utf8')).map((x) => String(x).toLowerCase()); } catch (e) { out.errors.push('afzenders.json: ontbreekt'); }
+  const from = (x) => { const m = /([^\s<>]+@[^\s<>]+)>?\s*$/.exec(String(x || '')); return !!m && ok.indexOf(m[1].toLowerCase()) >= 0; };
+  out.mails = [];
+  fs.readdirSync('mails').sort().forEach((f) => {
+    let j = null; try { j = JSON.parse(fs.readFileSync(path.join('mails', f), 'utf8')); } catch (e) { out.errors.push('mail ' + f + ': onleesbaar'); return; }
+    (j.messages || (j.id ? [j] : [])).forEach((m) => {
+      const k = 'mail-' + m.id; if (done[k] || !from(m.sender) || !/je cijfers van/i.test(String(m.subject || ''))) return;
+      const l = CORE.parseStudioAll(String(m.plaintextBody || ''), today); if (!l.length) { out.errors.push('studiomail van ' + String(m.date || '').slice(0, 10) + ': niet herkend'); return; }
+      l.forEach((a) => { const nw = CORE.addStudio(st, a); out.mails.push({ d: a.d, ap: a.ap, res: nw ? 'nieuw' : 'aangevuld' }); }); done[k] = 1; out.changed = true;
+    });
+  });
+}
 // Ritten en loopjes rechtstreeks van Garmin (garmin/<activiteit>.json). Staat een rit er al (zelfde dag, start binnen 20 min), dan blijft die:
 // een RolRit-rit of een rit van de kabel gaat voor. Naast een RolRit-rit komt een vergelijking in proef/<rit-id>.json (proef RolRit tegenover Edge).
 (function garmin() {
-  const gd = path.join(repo, 'garmin'); if ((st.who && st.who !== 'app') || !fs.existsSync(gd)) return;
+  const gd = WHO ? path.join(repo, 'garmin', WHO) : path.join(repo, 'garmin'); if (!fs.existsSync(gd)) return;
+  if (!Array.isArray(st.acts)) st.acts = [];
   const mn = (s) => { const m = /T(\d\d):(\d\d)/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
   out.garmin = [];
   fs.readdirSync(gd).filter((f) => /^\d+\.json$/.test(f)).sort().forEach((f) => {
@@ -63,6 +90,7 @@ for (const f of files) {
     if (!a || a.id !== id || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || '') || !(a.min > 0 && a.min < 1500) || ['indoor', 'buiten', 'ebike', 'loop'].indexOf(a.kind) < 0) { out.errors.push('garmin/' + f + ': onleesbaar'); return; }
     const say = (res) => { done[id] = 1; out.garmin.push({ id, d: a.d, kind: a.kind, min: a.min, res }); };
     if (cut && a.d < cut) return say('te oud, overgeslagen');
+    if (WHO && a.min < 5) return say('te kort, overgeslagen');
     if (a.kind === 'loop') {
       if (!Array.isArray(st.rides)) st.rides = [];
       // Zelfde loop al met de hand of via intervals.icu in de app: aanvullen met de cijfers van het horloge; RPE, kar en notitie blijven.
@@ -70,12 +98,12 @@ for (const f of files) {
       const day = st.rides.filter((x) => x.kind === 'loop' && x.d === a.d), old = day.find((x) => (x.start && s1 != null ? Math.abs(mn(x.start) - s1) <= 20 : Math.abs((x.min || 0) - a.min) <= 10));
       if (day.length && !old && !a.sp && !a.ts) return say('stond er al');
       const r = old || { id, kind: 'loop', d: a.d, rpe: null, verdict: 'ok', src: 'garmin' }; Object.assign(r, run, { min: Math.round(a.min * 10) / 10 }); if (old) r.gcId = id; else st.rides.push(r);
-      if (a.ts && CORE.attachSeries) addSeries(r, a.ts, true);
+      if (a.ts && CORE.attachSeries) addSeries(r, a.ts, !WHO);
       if (old) { out.changed = true; return say('aangevuld'); }
       out.changed = true; return say('nieuw');
     }
     const s0 = mn(a.start), same = st.acts.filter((x) => x.d === a.d && ((mn(x.start) != null && s0 != null && Math.abs(mn(x.start) - s0) <= 20) || (x.src === 'icu' && x.kind === a.kind && Math.abs((x.min || 0) - a.min) < 5)));
-    const own = same.find((x) => x.src !== 'icu'), icu = same.find((x) => x.src === 'icu');
+    const own = same.find((x) => x.src !== 'icu' && x.src !== 'studio'), icu = same.find((x) => x.src === 'icu');
     if (own) {
       if (own.src === 'rijden') {
         const pick = (x) => { const o = {}; ['id', 'start', 'min', 'ap', 'np', 'avghr', 'maxhr', 'b60', 'b300', 'b1200', 'gap', 'hgap', 'hrv'].forEach((k) => { if (x[k] != null) o[k] = x[k]; }); return o; };
@@ -90,9 +118,11 @@ for (const f of files) {
     if (g.length) a.note = 'Hartslagvariatie per 10 min (alpha1 bij hartslag): ' + g.map((x) => String(x[2]).replace('.', ',') + ' bij ' + x[1]).join('; ') + '.';
     if (icu) { ['rpe', 'gv', 'note', 'dec'].forEach((k) => { if (icu[k] != null) a[k] = icu[k]; }); a.icuId = icu.icuId || icu.id; st.acts[st.acts.indexOf(icu)] = a; }
     else st.acts.push(a);
-    out.changed = true; if (ts && CORE.attachSeries) addSeries(a, ts, true);
+    out.changed = true; if (ts && CORE.attachSeries) addSeries(a, ts, !WHO);
     say(icu ? 'vervangt intervals.icu' : 'nieuw');
   });
+  // Zelfde les van de studio (watt) en van het horloge (hartslag): één rit. Doet niets zonder de module studio.
+  if (CORE.joinStudio && out.garmin.length) CORE.joinStudio(st);
 })();
 // Gezondheid: Garmin rechtstreeks (wellness/garmin-<wie>.json, 90 dagen) is de hoofdbron, intervals.icu (wellness/<wie>.json, 14 dagen) vult aan.
 // Enkel het profiel van dit document, met de rekenregels van Souplesse.
@@ -125,14 +155,15 @@ for (const f of files) {
   out.changed = true;
 })();
 // Verloop uit intervals.icu (reeksen/*.json, geschreven door de GitHub-taak) bij ritten die er nog geen hebben.
-if (CORE.attachSeries && (!st.who || st.who === 'app') && fs.existsSync(path.join(repo, 'reeksen'))) {
+if (CORE.attachSeries && !WHO && fs.existsSync(path.join(repo, 'reeksen'))) {
   const open = st.acts.filter((a) => !a.gr);
   if (open.length) fs.readdirSync(path.join(repo, 'reeksen')).filter((f) => /^[\w-]+\.json$/.test(f)).forEach((f) => {
     let r = null; try { r = JSON.parse(fs.readFileSync(path.join(repo, 'reeksen', f), 'utf8')); } catch (e) { out.errors.push('reeksen/' + f + ': onleesbaar'); return; }
     const a = CORE.matchSeries({ acts: open.filter((x) => !x.gr) }, r); if (a) addSeries(a, r);
   });
 }
-// Trainingen naar Rijden: bij een andere handtekening of een andere aanrader.
+// Trainingen naar RolRit: enkel Jeroen.
+if (!WHO) (function lib() {
 const lib = CORE.rideLib(st, today), sig = CORE.rideLibSig(st);
 const libFile = path.join(repo, 'trainingen.json');
 let prev = null; try { prev = JSON.parse(fs.readFileSync(libFile, 'utf8').replace(/^SOUPLESSE1:/, '')); } catch (e) {}
@@ -145,6 +176,7 @@ if (!prev || prevSig !== curSig || prev.next !== lib.next) {
 if (out.lib || !st.rijLib || st.rijLib.sig !== sig) {
   if (!st.rijLib || st.rijLib.sig !== sig || st.rijLib.via !== 'github') { st.rijLib = { sig, at: new Date().toISOString(), via: 'github' }; out.changed = true; }
 }
+})();
 fs.writeFileSync(doneFile, JSON.stringify(done, null, 1));
 const delta = {};
 Object.keys(st).forEach((k) => { if (JSON.stringify(st[k]) !== JSON.stringify(orig[k])) delta[k] = st[k]; });
