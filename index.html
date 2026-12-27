@@ -5,7 +5,8 @@
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Rijden</title>
+<title>RolRit</title>
+<meta name="apple-mobile-web-app-title" content="RolRit">
 <style>
 :root{--c-p:#3F97E0;--c-h:#E55B5B;--c-c:#23A383;--c-a:#9A7FDB;--bg:#0F171C;--surface:#172229;--surface2:#1F2D36;--fg:#E6EDF1;--muted:#9AAAB4;--line:#2C3C46;--accent:#4DB6D6;--accent-fg:#06222C;--danger:#F2938D;--ok:#6FCF97;--warn-bg:#3A3014;--warn-fg:#F0D58A;--z1:#7B8993;--z2:#5BAEDB;--z3:#5FBF80;--z4:#E8BA45;--z5:#F08A45;--z6:#E55B5B;color-scheme:dark}
 *{box-sizing:border-box}
@@ -64,7 +65,7 @@ html.done,html.done body{background:#0F2A1C}html.done #stepname{font-size:30px;c
 </head>
 <body>
 <main id="scr-start">
-  <h1>Rijden</h1>
+  <h1>RolRit</h1>
   <div id="live" class="card ride-on" hidden><h2 id="live-t"></h2><p class="note num" id="live-s"></p><button class="primary" id="live-go">Terug naar je rit</button></div>
   <div id="nobt" class="card" hidden><h2>Deze browser kan geen Bluetooth</h2><p class="note">Open dit adres in de gratis app Bluefy op je iPhone, of in Chrome op een computer.</p></div>
   <div id="resume" class="card" hidden><h2>Onderbroken rit gevonden</h2><p class="note" id="resume-t"></p><div class="row"><button class="primary" id="res-go">Rij verder</button><button id="res-end">Afsluiten</button></div></div>
@@ -72,14 +73,14 @@ html.done,html.done body{background:#0F2A1C}html.done #stepname{font-size:30px;c
   <button id="snd-test">Test geluid</button>
   <p class="note" id="con-m">Trap even, zodat de KICKR wakker is. Wahoo-app dicht.</p>
   <div id="choose">
-  <section class="card" id="lib-empty"><h2>Trainingen ophalen</h2><p class="note">In Souplesse: Rijden, Kopieer trainingen. Plak ze hier; dit hoeft enkel opnieuw als er iets verandert.</p></section>
+  <section class="card" id="lib-empty"><h2>Trainingen ophalen</h2><p class="note">In Souplesse: RolRit, Kopieer trainingen. Plak ze hier; dit hoeft enkel opnieuw als er iets verandert.</p></section>
   <section class="card" id="lib" hidden><h2>Kies je training</h2><div class="list" id="wl"></div><details id="more"><summary>Alle trainingen</summary><div class="list" id="wl2"></div></details></section>
   <section class="card"><h2>Zonder training</h2><div class="row"><button id="free-erg">Vast vermogen</button><button id="free-hr">Op hartslag</button><button id="free-sim">Vrij</button></div>
     <div id="hrset" hidden class="row"><label>Doelhartslag<input id="hr-goal" type="number" inputmode="numeric" value="135"></label><label>Maximaal watt<input id="hr-max" type="number" inputmode="numeric" value="170"></label><button class="primary" id="hr-go">Start</button></div></section>
   </div>
   <details class="card" id="libbox"><summary>Trainingen plakken of vernieuwen</summary><div><p class="note" id="lib-info"></p><button id="lib-paste">Plak trainingen</button><textarea id="lib-in" rows="3" placeholder="Of hou hier ingedrukt en kies Plak"></textarea></div></details>
   <details class="card" id="ghbox"><summary>Automatisch met Souplesse (GitHub)</summary><div>
-    <p class="note">Met een sleutel voor je privé repo haalt Rijden zelf je trainingen op, en zet het je ritten (met RPE) klaar voor Souplesse. De sleutel blijft enkel op dit toestel.</p>
+    <p class="note">Met een sleutel voor je privé repo haalt RolRit zelf je trainingen op, en zet het je ritten (met RPE) klaar voor Souplesse. De sleutel blijft enkel op dit toestel.</p>
     <label>Repo<input id="gh-repo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="8circus/souplesse-data"></label>
     <label>Sleutel (fine-grained token, enkel Contents)<input id="gh-tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_..."></label>
     <div class="row"><button class="primary" id="gh-save">Bewaar en test</button><button id="gh-del">Vergeet</button></div>
@@ -118,7 +119,7 @@ html.done,html.done body{background:#0F2A1C}html.done #stepname{font-size:30px;c
   <section class="card"><h2>Hoe zwaar was het?</h2><div class="rpe" id="e-rpe"></div><p class="note">3: volzinnen praten, 7: enkele woorden, 10: alles.</p></section>
   <button class="primary" id="e-copy">Kopieer rit voor Souplesse</button>
   <p class="note" id="e-gh" hidden></p>
-  <p class="note" id="e-msg">Daarna in Souplesse: Rijden, en plak in het vak Rit.</p>
+  <p class="note" id="e-msg">Daarna in Souplesse: Logboek, Rit uit RolRit binnenhalen, en plak.</p>
   <textarea id="e-txt" rows="3" readonly hidden></textarea>
   <div class="row"><button id="e-fit">Bewaar FIT-bestand</button><button id="e-home">Terug</button></div>
 </main>
@@ -134,7 +135,7 @@ var R = (function(){
   function np(p){ if(p.length<30) return avg(p)==null?null:Math.round(avg(p)); var s=0,q=0,n=0; for(var i=0;i<p.length;i++){ s+=p[i]||0; if(i>=30) s-=p[i-30]||0; if(i>=29){ q+=Math.pow(s/30,4); n++; } } return Math.round(Math.pow(q/n,.25)); }
   function parseLib(t){ var i=String(t||'').indexOf('SOUPLESSE1:'); if(i<0) return null; try{ var o=JSON.parse(t.slice(i+11).trim()); if(!(o.ftp>50)||!Array.isArray(o.w)||!o.w.length) return null; return o; }catch(e){ return null; } }
   // Stap: [naam, seconden, soort, laag %, hoog %, intensiteit, hartslag laag, hartslag hoog, helling %]
-  // Soort: p = vermogen (ERG), o = open (helling, je trapt zelf), h = op hartslag (Rijden zoekt het vermogen; laag/hoog = startwaarde).
+  // Soort: p = vermogen (ERG), o = open (helling, je trapt zelf), h = op hartslag (RolRit zoekt het vermogen; laag/hoog = startwaarde).
   function stepWatt(s,ftp){ return s[2]==='o' ? null : Math.round(ftp*(s[3]+s[4])/200); }
   function stepGrade(s){ return s&&s[2]==='o'&&typeof s[8]==='number'?s[8]:1; }
   // Hartslag bewaken bij een vermogensstap: verandering in watt (enkel omlaag, en terug tot het plan).
@@ -175,6 +176,8 @@ var R = (function(){
   // Tekst naar base64 en terug (UTF-8), voor GitHub.
   function b64(t){ var b=typeof TextEncoder!=='undefined'?new TextEncoder().encode(t):Buffer.from(t,'utf8'),s=''; for(var i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return typeof btoa!=='undefined'?btoa(s):Buffer.from(s,'binary').toString('base64'); }
   function unb64(x){ var s=typeof atob!=='undefined'?atob(String(x).replace(/\s/g,'')):Buffer.from(String(x),'base64').toString('binary'),b=new Uint8Array(s.length); for(var i=0;i<s.length;i++) b[i]=s.charCodeAt(i); return typeof TextDecoder!=='undefined'?new TextDecoder().decode(b):Buffer.from(b).toString('utf8'); }
+  // Rit voor het klembord: base64url zonder : { " of %, want Bluefy zet tekst die op een adres lijkt om.
+  function ritTxt(r){ return 'ROLRIT1 '+b64(JSON.stringify(act(r))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
   function iso(ms){ var d=new Date(ms),o=-d.getTimezoneOffset(),a=Math.abs(o); return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+'T'+p2(d.getHours())+':'+p2(d.getMinutes())+(o<0?'-':'+')+p2(a/60|0)+':'+p2(a%60); }
   function laps(r){ return r.laps.map(function(l,i){ var e=i+1<r.laps.length?r.laps[i+1][0]:r.p.length; return {n:l[1],a:l[0],b:e,p:avg(r.p.slice(l[0],e)),h:avg(r.h.slice(l[0],e)),c:avg(r.c.slice(l[0],e))}; }).filter(function(l){return l.b>l.a;}); }
   // Eén rit in het formaat van Souplesse (acts).
@@ -232,7 +235,7 @@ var R = (function(){
   function wav(seg){ var sr=22050,n=0; seg.forEach(function(x){ n+=Math.round(sr*x[1]/1000); }); var b=new DataView(new ArrayBuffer(44+n*2)); function w(o,t){ for(var i=0;i<t.length;i++) b.setUint8(o+i,t.charCodeAt(i)); }
     w(0,'RIFF'); b.setUint32(4,36+n*2,true); w(8,'WAVEfmt '); b.setUint32(16,16,true); b.setUint16(20,1,true); b.setUint16(22,1,true); b.setUint32(24,sr,true); b.setUint32(28,sr*2,true); b.setUint16(32,2,true); b.setUint16(34,16,true); w(36,'data'); b.setUint32(40,n*2,true);
     var o=44; seg.forEach(function(x){ var m=Math.round(sr*x[1]/1000); for(var i=0;i<m;i++){ var e=Math.min(1,i/150,(m-i)/300); b.setInt16(o,x[0]?Math.round(Math.sin(2*Math.PI*x[0]*i/sr)*e*24000):0,true); o+=2; } }); return b.buffer; }
-  return {fold:fold,series:series,isSweet:isSweet,sweetStep:sweetStep,isSprint:isSprint,sprintStep:sprintStep,wav:wav,parseLib:parseLib,stepWatt:stepWatt,stepGrade:stepGrade,guardStep:guardStep,steerStep:steerStep,b64:b64,unb64:unb64,act:act,fit:fit,hrv:hrv,alpha1:alpha1,hrStep:hrStep,hrm:hrm,ibd:ibd,laps:laps,np:np,best:best,avg:avg};
+  return {fold:fold,series:series,isSweet:isSweet,sweetStep:sweetStep,isSprint:isSprint,sprintStep:sprintStep,wav:wav,parseLib:parseLib,stepWatt:stepWatt,stepGrade:stepGrade,guardStep:guardStep,steerStep:steerStep,b64:b64,unb64:unb64,act:act,ritTxt:ritTxt,fit:fit,hrv:hrv,alpha1:alpha1,hrStep:hrStep,hrm:hrm,ibd:ibd,laps:laps,np:np,best:best,avg:avg};
 })();
 if (typeof module!=='undefined') module.exports=R;
 </script>
@@ -247,7 +250,7 @@ function put(k,v){ try{ if(v==null) localStorage.removeItem('rijden.'+k); else l
 function fmt(s){ s=Math.max(0,Math.round(s)); var h=s/3600|0,m=(s/60|0)%60; return (h?h+':'+('0'+m).slice(-2):m)+':'+('0'+s%60).slice(-2); }
 function sleep(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
 function el(t,o,c){ var e=document.createElement(t); for(var k in o||{}) if(k==='text') e.textContent=o[k]; else if(k==='on') e.addEventListener('click',o[k]); else e.setAttribute(k,o[k]); (c||[]).forEach(function(x){e.appendChild(x);}); return e; }
-var VER='27/12 sprint in één blok, grafiek';
+var VER='27/12 RolRit';
 // Logboek blijft bewaard op het toestel, ook na herladen (laatste 600 regels).
 var LOG=get('log',[]); if(LOG.length) LOG.push('--- nieuwe sessie ---');
 function log(t){ LOG.push(new Date().toLocaleDateString('nl-BE',{day:'numeric',month:'numeric'})+' '+new Date().toTimeString().slice(0,8)+' '+t+(document.hidden?' [verborgen]':'')); while(LOG.length>600) LOG.shift(); put('log',LOG); $('log').textContent=LOG.slice(-80).join('\n'); }
@@ -335,8 +338,8 @@ function renderLib(){
 $('lib-paste').onclick=function(){ try{ navigator.clipboard.readText().then(takeLib,function(){ $('lib-info').textContent='Plakken met de knop mag niet; hou het vak ingedrukt en kies Plak.'; }); }catch(e){ $('lib-info').textContent='Hou het vak ingedrukt en kies Plak.'; } };
 $('lib-in').addEventListener('input',function(){ if(this.value.length>20) takeLib(this.value); });
 
-/* ---- GitHub: privé repo als brievenbus tussen Rijden en Souplesse ---- */
-// trainingen.json = 'SOUPLESSE1:' + bibliotheek (schrijft de koerier), ritten/<id>.json = rit (schrijft Rijden).
+/* ---- GitHub: privé repo als brievenbus tussen RolRit en Souplesse ---- */
+// trainingen.json = 'SOUPLESSE1:' + bibliotheek (schrijft de koerier), ritten/<id>.json = rit (schrijft RolRit).
 var GH=get('gh',null),ghLib=0;
 function ghOn(){ return !!(GH&&GH.repo&&GH.tok); }
 function ghCall(path,opt){ opt=opt||{}; return fetch('https://api.github.com/repos/'+GH.repo+'/contents/'+path,{method:opt.method||'GET',cache:'no-store',headers:{Authorization:'Bearer '+GH.tok,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:opt.body?JSON.stringify(opt.body):undefined})
@@ -358,7 +361,7 @@ function ghPush(r){ if(!ghOn()||!r||r.p.length<30) return Promise.resolve(false)
   return go(r.ghsha).catch(function(e){ if(!/409|422/.test(e.message)) throw e; return ghGet(path).then(function(f){ return go(f&&f.sha); }); })
     .then(function(sha){ save('ok',sha); log('Rit naar GitHub: '+a.id+(a.rpe?' (RPE '+a.rpe+')':'')); return true; },function(e){ save('fout'); log('Rit naar GitHub lukte niet: '+e.message); return false; })
     .then(function(ok){ var again=ghBusy[a.id]===2; delete ghBusy[a.id]; if(again) return ghPush(r); if(END&&END.t0===r.t0) ghEnd(r); return ok; }); }
-function ghEnd(r){ var e=$('e-gh'); e.hidden=!ghOn(); if(!ghOn()) return; e.textContent=r.gh==='ok'?'Klaargezet voor Souplesse via GitHub'+(r.rpe?' (met RPE '+r.rpe+')':'')+'. Ze komt vanzelf binnen; meteen nodig, kopieer dan.':r.gh==='fout'?'GitHub lukte niet. Rijden probeert opnieuw bij het volgende openen; of kopieer de rit.':'Naar GitHub...'; }
+function ghEnd(r){ var e=$('e-gh'); e.hidden=!ghOn(); if(!ghOn()) return; e.textContent=r.gh==='ok'?'Klaargezet voor Souplesse via GitHub'+(r.rpe?' (met RPE '+r.rpe+')':'')+'. Ze komt vanzelf binnen; meteen nodig, kopieer dan.':r.gh==='fout'?'GitHub lukte niet. RolRit probeert opnieuw bij het volgende openen; of kopieer de rit.':'Naar GitHub...'; }
 function ghRetry(){ if(!ghOn()||RIDE) return; get('old',[]).filter(function(x){return x.gh==='fout'||x.gh==='wacht'||!x.ts;}).forEach(function(x){ ghPush(x); }); }
 $('gh-save').onclick=function(){ var repo=$('gh-repo').value.trim().replace(/^https:\/\/github\.com\//,'').replace(/\/$/,''),tok=$('gh-tok').value.trim();
   if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ ghStatus('Repo als naam/repo, bv. 8circus/souplesse-data.'); return; } if(!tok&&!(GH&&GH.tok)){ ghStatus('Plak je sleutel.'); return; }
@@ -433,7 +436,7 @@ function hrTick(n){
   if(RIDE.mode==='hr'){ if(!g) return; RIDE.hrAt=(RIDE.hrAt||0)+1; if(RIDE.hrAt<(RIDE.hrInit?30:90)) { if(RIDE.hrAt<10||!H.b||H.b<=g[1]+10) return; }
     var a0=hrAvg(n,0,15000); RIDE.hrAt=0; RIDE.hrInit=true; if(a0==null){ msg('Geen hartslag, het wattage blijft staan.',5000); return; }
     var d0=R.hrStep(a0,g[0],g[1]),old0=RIDE.hadj; RIDE.hadj=Math.round(Math.max(-RIDE.base*.4,Math.min(RIDE.max-RIDE.base-RIDE.adj,RIDE.hadj+d0))); if(old0!==RIDE.hadj){ log('Hartslag '+Math.round(a0)+': '+(RIDE.hadj-old0)+' W'); steer(); } return; }
-  if(!s) return; if(hrNow(n)==null){ if(s[2]==='h'&&RIDE.in===60&&!RIDE.warned['h'+RIDE.i]){ RIDE.warned['h'+RIDE.i]=1; msg('Geen hartslag: Rijden houdt het startvermogen.',6000); } return; }
+  if(!s) return; if(hrNow(n)==null){ if(s[2]==='h'&&RIDE.in===60&&!RIDE.warned['h'+RIDE.i]){ RIDE.warned['h'+RIDE.i]=1; msg('Geen hartslag: RolRit houdt het startvermogen.',6000); } return; }
   var a=hrAvg(n,0,15000),tr=(hrAvg(n,0,5000)||0)-(hrAvg(n,15000,20000)||0); if(a==null) return;
   var base=R.stepWatt(s,RIDE.ftp),old=RIDE.hadj,d=0;
   if(s[2]==='h'&&g){ // rijden op hartslag: eerste minuut niets, daarna om de 20 s
@@ -459,7 +462,7 @@ function hrTick(n){
 // Volgt de KICKR 30 s niet, dan nemen we de controle opnieuw.
 function watch(p,c){ var t=T.goal; if(!T.on||t==null||sprintOn()||soft>0||c<60||RIDE.in<20){ T.off=0; return; } T.off=Math.abs(p-t)>Math.max(25,t*.25)?T.off+1:0; if(T.off>=30&&!T.busy){ T.off=0; log('KICKR volgt niet ('+p+' in plaats van '+t+' W), opnieuw gevraagd'); T.busy=true; wr(T.cp,[0]).catch(function(e){ log(e.message); }).then(function(){ T.busy=false; pump(true); }); msg('KICKR volgt niet. Staat er nog een toestel aan (Edge, Wahoo-app)?',8000); } }
 function save(){ if(RIDE&&RIDE.p.length) if(!put('cur',RIDE)&&!RIDE.full){ RIDE.full=1; log('Bewaren lukt niet: opslag vol'); msg('Tussentijds bewaren lukt niet. Sluit de pagina niet voor je de rit kopieerde.'); } }
-function bump(d){ if(sprintOn()){ RIDE.spC=Math.max(70,Math.min(120,RIDE.spC+(d>0?-5:5))); msg((d>0?'Zwaarder':'Lichter')+': Rijden houdt je nu rond '+RIDE.spC+' rpm.',3000); render(); return; } if(RIDE.mode==='sim'){ RIDE.grade=Math.max(-2,Math.min(12,RIDE.grade+(d>0?.5:-.5))); } else if(target()==null){ RIDE.gofs=Math.max(-3,Math.min(6,RIDE.gofs+(d>0?.5:-.5))); } else if(RIDE.mode==='hr'){ RIDE.goal+=d>0?1:-1; RIDE.name='Op hartslag '+RIDE.goal; } else RIDE.adj=Math.max(-150,Math.min(150,RIDE.adj+d)); steer(); render(); }
+function bump(d){ if(sprintOn()){ RIDE.spC=Math.max(70,Math.min(120,RIDE.spC+(d>0?-5:5))); msg((d>0?'Zwaarder':'Lichter')+': RolRit houdt je nu rond '+RIDE.spC+' rpm.',3000); render(); return; } if(RIDE.mode==='sim'){ RIDE.grade=Math.max(-2,Math.min(12,RIDE.grade+(d>0?.5:-.5))); } else if(target()==null){ RIDE.gofs=Math.max(-3,Math.min(6,RIDE.gofs+(d>0?.5:-.5))); } else if(RIDE.mode==='hr'){ RIDE.goal+=d>0?1:-1; RIDE.name='Op hartslag '+RIDE.goal; } else RIDE.adj=Math.max(-150,Math.min(150,RIDE.adj+d)); steer(); render(); }
 $('b-min').onclick=function(){ bump(-5); }; $('b-plus').onclick=function(){ bump(5); }; $('b-next').onclick=function(){ if(RIDE.begun) nextStep(); };
 $('b-pause').onclick=function(){ audio(); if(RIDE.paused) pause(false); else pause(true,false); };
 $('b-hr').onclick=function(){ if(R.isSprint(step())){ RIDE.spOff=!RIDE.spOff; if(!RIDE.spOff) RIDE.spT=Math.max(RIDE.ftp,T.p||0); steer(); render(); return; } RIDE.hrOn=!RIDE.hrOn; RIDE.hadj=0; RIDE.hrAt=60; steer(); render(); };
@@ -473,8 +476,8 @@ function render(){
   var nx=nx0; $('stepsub').textContent=dn?'Rij uit zolang je wil, de rit wordt verder opgenomen. Tik op Stop als je klaar bent.':sp?s[1]+' s in één stuk. '+(s[1]>=20?'Bouw op in 5 s en hou dat vast tot nul.':'Volle bak.')+(r.spLast?' Vorige: '+r.spLast+' W.':'')+(r.spOff?' Op helling: schakel zelf zwaarder.':''):prep?'Eén sprint van '+nx0[1]+' s ('+sprintNo(r.i+1).join(' van ')+')'+(nx0[1]>=20?', gelijkmatig verdeeld':'')+'. Niet schakelen, de weerstand volgt.'+(r.spLast?' Vorige: '+r.spLast+' W.':''):s?'Stap '+(r.i+1)+' van '+r.steps.length+(nx?', hierna '+(R.isSprint(nx)?'sprint':nx[0])+(nx[2]==='p'?' '+R.stepWatt(nx,r.ftp)+' W':nx[2]==='h'?' op hartslag':R.isSprint(nx)?' van '+nx[1]+' s':' op helling')+(R.isSprint(nx)?'':', '+fmt(nx[1])):', laatste stap'):r.mode==='hr'?'tot '+r.max+' W':'Volgende = nieuwe ronde';
   var sb=$('sbar'); sb.hidden=!sp; if(sp) sb.firstChild.style.width=Math.round(r.in/s[1]*100)+'%';
   $('clock').textContent=sp?String(s[1]-r.in)+' s':fmt(s?s[1]-r.in:dn?r.p.length-r.doneAt:r.p.length); var fresh=T.on&&Date.now()-T.at<4000,p=fresh?T.p:0;
-  $('v-p').textContent=fresh?p:'-'; $('l-p').textContent=sp&&!r.spOff?'watt, vanzelf rond '+r.spC+' rpm':dn?'watt, uitrijden '+t:t==null?'watt, helling '+String(grade()).replace('.',',')+'%'+(s&&r.in<15?': schakel zwaarder':''):onHr()?'watt, Rijden zoekt '+g[0]+' tot '+g[1]+' bpm':'watt, doel '+t+(r.hadj<0&&r.hrOn&&(g||sw)?', plan '+(t-r.hadj):r.adj&&r.mode!=='hr'?' ('+(r.adj>0?'+':'')+r.adj+')':''); $('v-p').className=t==null||sp||prep||onHr()||r.paused||soft>0?'':p<t*.9?'low':p>t*1.1?'high':'good';
-  var pl=$('plan'); if(s&&s[2]==='p'&&g&&r.hrOn&&r.hadj<0){ pl.hidden=false; pl.innerHTML='Hartslag bewaakt: nu <b>'+t+' W</b>, zodat je hartslag onder '+g[1]+' zakt. Plan <b>'+(t-r.hadj)+' W</b>: Rijden gaat er met 5 W tegelijk naar terug zodra je hartslag onder '+(g[1]-4)+' is.'; } else if(sw&&r.hrOn&&r.hadj<0){ pl.hidden=false; pl.innerHTML='Hartslag bewaakt: nu <b>'+t+' W</b>, plan <b>'+(t-r.hadj)+' W</b>. Zo blijf je rond je drempel ('+r.lthr+') en rij je het blok uit. Het volgende blok start weer op plan.'; } else pl.hidden=true;
+  $('v-p').textContent=fresh?p:'-'; $('l-p').textContent=sp&&!r.spOff?'watt, vanzelf rond '+r.spC+' rpm':dn?'watt, uitrijden '+t:t==null?'watt, helling '+String(grade()).replace('.',',')+'%'+(s&&r.in<15?': schakel zwaarder':''):onHr()?'watt, RolRit zoekt '+g[0]+' tot '+g[1]+' bpm':'watt, doel '+t+(r.hadj<0&&r.hrOn&&(g||sw)?', plan '+(t-r.hadj):r.adj&&r.mode!=='hr'?' ('+(r.adj>0?'+':'')+r.adj+')':''); $('v-p').className=t==null||sp||prep||onHr()||r.paused||soft>0?'':p<t*.9?'low':p>t*1.1?'high':'good';
+  var pl=$('plan'); if(s&&s[2]==='p'&&g&&r.hrOn&&r.hadj<0){ pl.hidden=false; pl.innerHTML='Hartslag bewaakt: nu <b>'+t+' W</b>, zodat je hartslag onder '+g[1]+' zakt. Plan <b>'+(t-r.hadj)+' W</b>: RolRit gaat er met 5 W tegelijk naar terug zodra je hartslag onder '+(g[1]-4)+' is.'; } else if(sw&&r.hrOn&&r.hadj<0){ pl.hidden=false; pl.innerHTML='Hartslag bewaakt: nu <b>'+t+' W</b>, plan <b>'+(t-r.hadj)+' W</b>. Zo blijf je rond je drempel ('+r.lthr+') en rij je het blok uit. Het volgende blok start weer op plan.'; } else pl.hidden=true;
   var hv=hrNow()!=null, old=hv&&Date.now()-H.at>3000; $('v-h').textContent=hv?H.b:'-'; $('l-h').textContent=(H.dev&&!H.on?'hartslag herstellen':'hartslag')+(g?', '+(r.mode==='hr'?'doel '+r.goal:g[0]+' tot '+g[1]):sw&&r.hrOn?', rem op '+r.lthr:''); $('v-h').className=(!hv||!g?'':H.b>g[1]?'high':H.b<g[0]?'low':'good')+(old?' stale':'');
   $('v-c').textContent=fresh?Math.round(T.c):'-'; $('v-c').className=sp&&!r.spOff&&fresh?(T.c<r.spC-6?'low':T.c>r.spC+3?'high':'good'):''; $('v-t').textContent=fmt(r.p.length);
   if(s){ var left=s[1]-r.in; for(var i=r.i+1;i<r.steps.length;i++) left+=r.steps[i][1]; $('l-t').textContent='nog '+fmt(left); } else $('l-t').textContent='totaal';
@@ -528,10 +531,10 @@ function finish(){ var r=RIDE; RIDE=null; $('dark').hidden=true; document.docume
   if(ghOn()) r.gh='wacht'; var o=get('old',[]); o.unshift(r); while(o.length>5) o.pop(); while(!put('old',o)&&o.length>1) o.pop(); openEnd(r); log('Rit klaar, '+fmt(r.p.length)); ghPush(r); }
 function openEnd(r){ END=r; var a=R.act(r),k=[['Duur',fmt(r.p.length)],['Gemiddeld',a.ap+' W'],['Genormaliseerd',a.np+' W']]; if(a.avghr) k.push(['Hartslag',a.avghr+', hoogste '+a.maxhr]); if(r.hgap) k.push(['Hartslag ontbrak',fmt(r.hgap)]); k.push(['Hartslagvariatie',a.hrv?(r.rr.length+' slagen bewaard'):'geen']); if(r.gap) k.push(['Pagina stond stil',r.gap+' s, niet meegeteld']);
   $('e-name').textContent=r.name; endChart(r); $('e-kv').replaceChildren.apply($('e-kv'),[].concat.apply([],k.map(function(x){return [el('span',{text:x[0]}),el('b',{text:x[1]})];})));
-  $('e-rpe').replaceChildren.apply($('e-rpe'),[1,2,3,4,5,6,7,8,9,10].map(function(n){ return el('button',{text:String(n),'aria-pressed':String(r.rpe===n),on:function(){ r.rpe=n; var o=get('old',[]); o.forEach(function(x){ if(x.t0===r.t0){ x.rpe=n; r.ghsha=r.ghsha||x.ghsha; } }); put('old',o); openEnd(r); clearTimeout(rpeT); if(ghOn()){ r.gh='wacht'; ghEnd(r); rpeT=setTimeout(function(){ ghPush(r); },2000); } }}); })); $('e-txt').hidden=true; $('e-msg').textContent=ghOn()?'':'Daarna in Souplesse: Rijden, en plak in het vak Rit.'; $('e-copy').className=ghOn()?'':'primary'; ghEnd(r); show('end'); }
+  $('e-rpe').replaceChildren.apply($('e-rpe'),[1,2,3,4,5,6,7,8,9,10].map(function(n){ return el('button',{text:String(n),'aria-pressed':String(r.rpe===n),on:function(){ r.rpe=n; var o=get('old',[]); o.forEach(function(x){ if(x.t0===r.t0){ x.rpe=n; r.ghsha=r.ghsha||x.ghsha; } }); put('old',o); openEnd(r); clearTimeout(rpeT); if(ghOn()){ r.gh='wacht'; ghEnd(r); rpeT=setTimeout(function(){ ghPush(r); },2000); } }}); })); $('e-txt').hidden=true; $('e-msg').textContent=ghOn()?'':'Daarna in Souplesse: Logboek, Rit uit RolRit binnenhalen, en plak.'; $('e-copy').className=ghOn()?'':'primary'; ghEnd(r); show('end'); }
 var rpeT=0;
 function copy(t,ok,no){ try{ navigator.clipboard.writeText(t).then(ok,no); }catch(e){ no(); } }
-$('e-copy').onclick=function(){ var t='SOUPLESSE-RIT1:'+JSON.stringify(R.act(END)); copy(t,function(){ $('e-msg').textContent='Gekopieerd. Open Souplesse, Rijden, en plak in het vak Rit.'; },function(){ $('e-txt').hidden=false; $('e-txt').value=t; $('e-txt').focus(); $('e-txt').select(); $('e-msg').textContent='Kopieer de tekst hieronder zelf.'; }); };
+$('e-copy').onclick=function(){ var t=R.ritTxt(END); copy(t,function(){ $('e-msg').textContent='Gekopieerd. Open Souplesse, Logboek, Rit uit RolRit binnenhalen, en plak.'; },function(){ $('e-txt').hidden=false; $('e-txt').value=t; $('e-txt').focus(); $('e-txt').select(); $('e-msg').textContent='Kopieer de tekst hieronder zelf.'; }); };
 $('e-fit').onclick=function(){ var a=R.act(END),n=a.id+'.fit',b=new Blob([R.fit(END)],{type:'application/octet-stream'}),f; try{ f=new File([b],n,{type:b.type}); }catch(e){} function dl(){ var l=el('a',{href:URL.createObjectURL(b),download:n}); document.body.appendChild(l); l.click(); l.remove(); } if(f&&navigator.canShare&&navigator.canShare({files:[f]})) navigator.share({files:[f]}).catch(function(e){ if(e.name!=='AbortError') dl(); }); else dl(); };
 $('e-home').onclick=function(){ show('start'); refresh(); };
 $('log-copy').onclick=function(){ copy(LOG.join('\n'),function(){ $('log-copy').textContent='Gekopieerd'; },function(){ $('log-copy').textContent='Kopiëren mag niet'; }); };
