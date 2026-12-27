@@ -24,7 +24,8 @@ const dir = path.join(repo, 'ritten'), out = { rides: [], lib: null, wellness: n
 const hash = (t) => crypto.createHash('sha1').update(t).digest('hex').slice(0, 12);
 const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^rij-[\d-]+\.json$/.test(f)).sort() : [];
 // Verloop van een rit gaat mee in app/state.reeksIn = {<rit-id>: reeks}; Souplesse zet het bij het openen zelf in een eigen document.
-const MAXIN = 90000;
+// De database aanvaardt hoogstens 256 KB per document: hoe groter app/state wordt, hoe minder verloop er per ronde bij mag.
+const MAXIN = Math.max(0, Math.min(90000, 230000 - Buffer.byteLength(JSON.stringify(Object.assign({}, st, { reeksIn: undefined })))));
 function addSeries(act, raw, force) {
   if (!act) return false;
   const now = st.reeksIn || {}, probe = CORE.cleanSeries(raw); if (!probe) return false;
