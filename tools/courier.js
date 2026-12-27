@@ -3,7 +3,7 @@
 // Leest ritten/*.json, voegt nieuwe of gewijzigde ritten toe met de rekenregels van Souplesse zelf,
 // schrijft trainingen.json als de trainingen veranderden, en zet in de werkmap:
 //   merge.json   (enkel de velden van app/state die veranderden: acts, rijLib, health, importAt, archive; enkel als er iets veranderde)
-// Sinds 26/12/2026 ook wellness/<wie>.json (rusthartslag, slaap, HRV uit intervals.icu, geschreven door de GitHub-taak).
+// Sinds 26/12/2026 ook wellness/ (rusthartslag, slaap, stress, Body Battery; geschreven door de GitHub-taak), sinds 27/12 rechtstreeks van Garmin.
 //   (het verloop van ritten zit in merge.json, veld reeksIn)
 //   summary.json (wat er gebeurde)
 'use strict';
@@ -51,16 +51,23 @@ for (const f of files) {
   }
   if (JSON.stringify(st.acts) !== before) out.changed = true;
 }
-// Wellness uit intervals.icu: enkel het profiel van dit document, enkel de laatste 14 dagen, met de rekenregels van Souplesse.
+// Gezondheid: Garmin rechtstreeks (wellness/garmin-<wie>.json, 90 dagen) is de hoofdbron, intervals.icu (wellness/<wie>.json, 14 dagen) vult aan.
+// Enkel het profiel van dit document, met de rekenregels van Souplesse.
 (function wellness() {
-  const who = (!st.who || st.who === 'app') ? 'jeroen' : st.who, f = path.join(repo, 'wellness', who + '.json'), key = 'wellness-' + who;
-  if (!fs.existsSync(f)) return;
-  const t = fs.readFileSync(f, 'utf8'), h = hash(t);
+  const who = (!st.who || st.who === 'app') ? 'jeroen' : st.who, key = 'wellness-' + who;
+  const read = (name) => {
+    const f = path.join(repo, 'wellness', name + '.json'); if (!fs.existsSync(f)) return null;
+    const t = fs.readFileSync(f, 'utf8'); let d = null; try { d = JSON.parse(t); } catch (e) {}
+    if (!d || d.v !== 1 || d.wie !== who || !Array.isArray(d.wellness)) { out.errors.push('wellness/' + name + '.json: onleesbaar'); return null; }
+    return { t, wl: d.wellness };
+  };
+  const I = read(who), G = read('garmin-' + who); if (!I && !G) return;
+  const h = hash((I ? I.t : '') + (G ? G.t : ''));
   if (done[key] === h) return;
-  let d = null; try { d = JSON.parse(t); } catch (e) {}
-  if (!d || d.v !== 1 || d.wie !== who || !Array.isArray(d.wellness)) { out.errors.push('wellness/' + who + '.json: onleesbaar'); return; }
   if (!CORE.importIntervals || !CORE.addDays) { out.errors.push('core mist importIntervals'); return; }
-  const from = CORE.addDays(today, -14), wl = d.wellness.filter((w) => w && String(w.id || '') >= from && String(w.id || '') <= today);
+  const by = {}, take = (src, days) => { if (src) src.wl.forEach((w) => { const d = String((w && w.id) || ''); if (d >= CORE.addDays(today, -days) && d <= today) by[d] = Object.assign({}, by[d], w); }); };
+  take(I, 14); take(G, 90);
+  const wl = Object.keys(by).sort().map((d) => by[d]);
   const keep = (x) => JSON.stringify([((x.health || {}).days) || [], ((x.archive || {}).health) || []]);
   const before = keep(st), acts = st.acts, rides = st.rides, icu = st.icu, hsrc = st.health && st.health.src, hdate = st.health && st.health.date;
   const r = CORE.importIntervals(st, { wellness: wl, activities: [] }, new Date().toISOString());
@@ -69,7 +76,7 @@ for (const f of files) {
   done[key] = h;
   if (keep(st) === before) { if (st.health) { st.health.src = hsrc; st.health.date = hdate; } out.wellness = { who, days: wl.length, res: 'niets nieuw' }; return; }
   const iso = new Date().toISOString();
-  st.health.src = 'intervals.icu (automatisch)'; st.health.date = iso; st.importAt = iso;
+  st.health.src = (G ? 'Garmin' : 'intervals.icu') + ' (automatisch)'; st.health.date = iso; st.importAt = iso;
   const last = wl.slice().sort((a, b) => (a.id < b.id ? -1 : 1)).pop();
   out.wellness = { who, days: wl.length, w: r.w, s: r.s || 0, last: last ? last.id : null, res: 'bijgewerkt' };
   out.changed = true;
