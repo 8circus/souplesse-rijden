@@ -4,7 +4,7 @@
 // schrijft trainingen.json als de trainingen veranderden, en zet in de werkmap:
 //   merge.json   (enkel de velden van app/state die veranderden: acts, rijLib, health, importAt, archive; enkel als er iets veranderde)
 // Sinds 26/12/2026 ook wellness/<wie>.json (rusthartslag, slaap, HRV uit intervals.icu, geschreven door de GitHub-taak).
-//   reeksen-uit/*.json (verloop per rit, één document per rit; paden in summary.json, series)
+//   (het verloop van ritten zit in merge.json, veld reeksIn)
 //   summary.json (wat er gebeurde)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
@@ -23,16 +23,16 @@ const done = fs.existsSync(doneFile) ? JSON.parse(fs.readFileSync(doneFile, 'utf
 const dir = path.join(repo, 'ritten'), out = { rides: [], lib: null, wellness: null, changed: false, errors: [] };
 const hash = (t) => crypto.createHash('sha1').update(t).digest('hex').slice(0, 12);
 const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^rij-[\d-]+\.json$/.test(f)).sort() : [];
-// Reeksen gaan als aparte documenten naar de database: <map>/reeks-<rit-id>, als bestand in de werkmap reeksen/.
-const root = (!st.who || st.who === 'app') ? 'app' : st.who, series = [];
-fs.rmSync('reeksen-uit', { recursive: true, force: true });
-function addSeries(act, raw) {
-  const doc = act && CORE.attachSeries(st, act, raw); if (!doc) return;
-  fs.mkdirSync('reeksen-uit', { recursive: true });
-  const f = path.resolve('reeksen-uit', CORE.seriesId(act) + '.json'); fs.writeFileSync(f, JSON.stringify(doc));
-  if (!series.some((x) => x.file === f)) series.push({ path: root + '/' + CORE.seriesId(act), file: f });
-  out.changed = true;
+// Verloop van een rit gaat mee in app/state.reeksIn = {<rit-id>: reeks}; Souplesse zet het bij het openen zelf in een eigen document.
+const MAXIN = 90000;
+function addSeries(act, raw, force) {
+  if (!act) return false;
+  const now = st.reeksIn || {}, probe = CORE.cleanSeries(raw); if (!probe) return false;
+  if (!force && JSON.stringify(now).length + JSON.stringify(probe).length > MAXIN) return false; // rest volgende ronde
+  st.reeksIn = Object.assign({}, now, { [act.id]: CORE.attachSeries(st, act, raw) });
+  out.series.push(act.id); out.changed = true; return true;
 }
+out.series = [];
 const cut = CORE.archiveCut ? CORE.archiveCut(today) : null;
 for (const f of files) {
   const t = fs.readFileSync(path.join(dir, f), 'utf8'), h = hash(t), id = f.slice(0, -5);
@@ -46,7 +46,7 @@ for (const f of files) {
   // Verloop voor de grafiek: bij deze rit, of bij de Edge-rit die ze vervangt.
   if (a.ts && CORE.attachSeries) {
     const near = (x) => x.d === a.d && x.kind === 'indoor' && CORE.matchSeries({ acts: [x] }, { start: a.start });
-    addSeries(st.acts.indexOf(a) >= 0 ? a : st.acts.find((x) => !x.gr && near(x)), a.ts);
+    addSeries(st.acts.indexOf(a) >= 0 ? a : st.acts.find((x) => !x.gr && near(x)), a.ts, true);
   }
   if (JSON.stringify(st.acts) !== before) out.changed = true;
 }
@@ -74,14 +74,13 @@ for (const f of files) {
   out.changed = true;
 })();
 // Verloop uit intervals.icu (reeksen/*.json, geschreven door de GitHub-taak) bij ritten die er nog geen hebben.
-if (CORE.attachSeries && root === 'app' && fs.existsSync(path.join(repo, 'reeksen'))) {
+if (CORE.attachSeries && (!st.who || st.who === 'app') && fs.existsSync(path.join(repo, 'reeksen'))) {
   const open = st.acts.filter((a) => !a.gr);
   if (open.length) fs.readdirSync(path.join(repo, 'reeksen')).filter((f) => /^[\w-]+\.json$/.test(f)).forEach((f) => {
     let r = null; try { r = JSON.parse(fs.readFileSync(path.join(repo, 'reeksen', f), 'utf8')); } catch (e) { out.errors.push('reeksen/' + f + ': onleesbaar'); return; }
     const a = CORE.matchSeries({ acts: open.filter((x) => !x.gr) }, r); if (a) addSeries(a, r);
   });
 }
-out.series = series;
 // Trainingen naar Rijden: bij een andere handtekening of een andere aanrader.
 const lib = CORE.rideLib(st, today), sig = CORE.rideLibSig(st);
 const libFile = path.join(repo, 'trainingen.json');
