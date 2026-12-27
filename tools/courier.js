@@ -51,6 +51,45 @@ for (const f of files) {
   }
   if (JSON.stringify(st.acts) !== before) out.changed = true;
 }
+// Ritten en loopjes rechtstreeks van Garmin (garmin/<activiteit>.json). Staat een rit er al (zelfde dag, start binnen 20 min), dan blijft die:
+// een RolRit-rit of een rit van de kabel gaat voor. Naast een RolRit-rit komt een vergelijking in proef/<rit-id>.json (proef RolRit tegenover Edge).
+(function garmin() {
+  const gd = path.join(repo, 'garmin'); if ((st.who && st.who !== 'app') || !fs.existsSync(gd)) return;
+  const mn = (s) => { const m = /T(\d\d):(\d\d)/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+  out.garmin = [];
+  fs.readdirSync(gd).filter((f) => /^\d+\.json$/.test(f)).sort().forEach((f) => {
+    const id = 'gc-' + f.slice(0, -5); if (done[id]) return;
+    let a = null; try { a = JSON.parse(fs.readFileSync(path.join(gd, f), 'utf8')); } catch (e) {}
+    if (!a || a.id !== id || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || '') || !(a.min > 0 && a.min < 1500) || ['indoor', 'buiten', 'ebike', 'loop'].indexOf(a.kind) < 0) { out.errors.push('garmin/' + f + ': onleesbaar'); return; }
+    const say = (res) => { done[id] = 1; out.garmin.push({ id, d: a.d, kind: a.kind, min: a.min, res }); };
+    if (cut && a.d < cut) return say('te oud, overgeslagen');
+    if (a.kind === 'loop') {
+      if (!Array.isArray(st.rides)) st.rides = [];
+      if (st.rides.some((x) => x.kind === 'loop' && x.d === a.d)) return say('stond er al');
+      const sec = a.km > 0 ? Math.round(a.min * 60 / a.km) : 0;
+      st.rides.push({ id, kind: 'loop', d: a.d, min: Math.round(a.min), rpe: null, verdict: 'ok', src: 'garmin', note: [a.km ? String(a.km).replace('.', ',') + ' km' : '', sec ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + '/km' : '', a.avghr ? 'gem. hartslag ' + a.avghr : ''].filter(Boolean).join(', ') });
+      out.changed = true; return say('nieuw');
+    }
+    const s0 = mn(a.start), same = st.acts.filter((x) => x.d === a.d && ((mn(x.start) != null && s0 != null && Math.abs(mn(x.start) - s0) <= 20) || (x.src === 'icu' && x.kind === a.kind && Math.abs((x.min || 0) - a.min) < 5)));
+    const own = same.find((x) => x.src !== 'icu'), icu = same.find((x) => x.src === 'icu');
+    if (own) {
+      if (own.src === 'rijden') {
+        const pick = (x) => { const o = {}; ['id', 'start', 'min', 'ap', 'np', 'avghr', 'maxhr', 'b60', 'b300', 'b1200', 'gap', 'hgap', 'hrv'].forEach((k) => { if (x[k] != null) o[k] = x[k]; }); return o; };
+        fs.mkdirSync(path.join(repo, 'proef'), { recursive: true }); fs.writeFileSync(path.join(repo, 'proef', own.id + '.json'), JSON.stringify({ d: a.d, wkt: own.wkt, rolrit: pick(own), edge: pick(a) }, null, 1) + '\n');
+        return say('RolRit-rit blijft, vergelijking bewaard');
+      }
+      return say('stond er al');
+    }
+    const ts = a.ts; delete a.ts;
+    if (a.code == null && CORE.codeFromName) { const k = CORE.codeFromName(a.wkt); if (k != null) a.code = k; }
+    const g = (a.hrv || []).filter((x) => x[2] != null && x[4] <= 5);
+    if (g.length) a.note = 'Hartslagvariatie per 10 min (alpha1 bij hartslag): ' + g.map((x) => String(x[2]).replace('.', ',') + ' bij ' + x[1]).join('; ') + '.';
+    if (icu) { ['rpe', 'gv', 'note', 'dec'].forEach((k) => { if (icu[k] != null) a[k] = icu[k]; }); a.icuId = icu.icuId || icu.id; st.acts[st.acts.indexOf(icu)] = a; }
+    else st.acts.push(a);
+    out.changed = true; if (ts && CORE.attachSeries) addSeries(a, ts, true);
+    say(icu ? 'vervangt intervals.icu' : 'nieuw');
+  });
+})();
 // Gezondheid: Garmin rechtstreeks (wellness/garmin-<wie>.json, 90 dagen) is de hoofdbron, intervals.icu (wellness/<wie>.json, 14 dagen) vult aan.
 // Enkel het profiel van dit document, met de rekenregels van Souplesse.
 (function wellness() {
