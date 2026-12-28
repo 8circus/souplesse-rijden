@@ -154,6 +154,16 @@ if (WHO && CORE.modOn(st, 'studio') && fs.existsSync('mails')) {
   out.wellness = { who, days: wl.length, w: r.w, s: r.s || 0, last: last ? last.id : null, res: 'bijgewerkt' };
   out.changed = true;
 })();
+// Health Snapshots uit wellness/garmin-<wie>.json (enkel wat er nog niet in staat).
+(function snapshots() {
+  const who = (!st.who || st.who === 'app') ? 'jeroen' : st.who, f = path.join(repo, 'wellness', 'garmin-' + who + '.json');
+  if (!CORE.addSnaps || !fs.existsSync(f)) return;
+  let d = null; try { d = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return; }
+  if (!d || d.wie !== who) return;
+  const gone = CORE.archiveCut ? CORE.archiveCut(today) : '';
+  const n = CORE.addSnaps(st, (d.snaps || []).filter((x) => x && x.d >= gone));
+  if (n) { out.snaps = n; out.changed = true; }
+})();
 // Verloop uit intervals.icu (reeksen/*.json, geschreven door de GitHub-taak) bij ritten die er nog geen hebben.
 if (CORE.attachSeries && !WHO && fs.existsSync(path.join(repo, 'reeksen'))) {
   const open = st.acts.filter((a) => !a.gr);
