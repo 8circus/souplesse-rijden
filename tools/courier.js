@@ -124,6 +124,27 @@ if (WHO && CORE.modOn(st, 'studio') && fs.existsSync('mails')) {
   // Zelfde les van de studio (watt) en van het horloge (hartslag): één rit. Doet niets zonder de module studio.
   if (CORE.joinStudio && out.garmin.length) CORE.joinStudio(st);
 })();
+// Zelfbeoordeling op Garmin (rpe en gv in garmin/<activiteit>.json), ook als ze pas later ingevuld is.
+// Vult enkel wat in de app nog leeg is, en één keer per waarde: wat in Souplesse aangetikt of gewist is, blijft.
+(function beoordeling() {
+  const gd = WHO ? path.join(repo, 'garmin', WHO) : path.join(repo, 'garmin'); if (!fs.existsSync(gd)) return;
+  const mn = (s) => { const m = /T(\d\d):(\d\d)/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
+  fs.readdirSync(gd).filter((f) => /^\d+\.json$/.test(f)).sort().forEach((f) => {
+    let a = null; try { a = JSON.parse(fs.readFileSync(path.join(gd, f), 'utf8')); } catch (e) { return; }
+    const id = 'gc-' + f.slice(0, -5), v = {};
+    if (Number.isInteger(a.rpe) && a.rpe >= 1 && a.rpe <= 10) v.rpe = a.rpe;
+    if (Number.isInteger(a.gv) && a.gv >= 1 && a.gv <= 5) v.gv = a.gv;
+    const k = id + '-fb', h = hash(JSON.stringify(v));
+    if (!Object.keys(v).length || done[k] === h) return;
+    const close = (x) => x.d === a.d && mn(x.start) != null && mn(a.start) != null && Math.abs(mn(x.start) - mn(a.start)) <= 20;
+    const list = (a.kind === 'loop' ? st.rides : st.acts) || [];
+    const r = list.find((x) => x.id === id || x.sid === id || x.icuId === id || x.gcId === id) || list.find((x) => close(x) && (a.kind === 'loop' ? x.kind === 'loop' : true));
+    if (!r) return;
+    const got = Object.keys(v).filter((n) => !r[n]); got.forEach((n) => { r[n] = v[n]; });
+    done[k] = h;
+    if (got.length) { out.changed = true; (out.beoordeling = out.beoordeling || []).push({ id, d: a.d, velden: got }); }
+  });
+})();
 // Gezondheid: Garmin rechtstreeks (wellness/garmin-<wie>.json, 90 dagen) is de hoofdbron, intervals.icu (wellness/<wie>.json, 14 dagen) vult aan.
 // Enkel het profiel van dit document, met de rekenregels van Souplesse.
 (function wellness() {
