@@ -87,10 +87,15 @@ if (WHO && CORE.modOn(st, 'studio') && fs.existsSync('mails')) {
   fs.readdirSync(gd).filter((f) => /^\d+\.json$/.test(f)).sort().forEach((f) => {
     const id = 'gc-' + f.slice(0, -5); if (done[id]) return;
     let a = null; try { a = JSON.parse(fs.readFileSync(path.join(gd, f), 'utf8')); } catch (e) {}
-    if (!a || a.id !== id || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || '') || !(a.min > 0 && a.min < 1500) || ['indoor', 'buiten', 'ebike', 'loop'].indexOf(a.kind) < 0) { out.errors.push('garmin/' + f + ': onleesbaar'); return; }
+    if (!a || a.id !== id || !/^\d{4}-\d{2}-\d{2}$/.test(a.d || '') || !(a.min > 0 && a.min < 1500) || ['indoor', 'buiten', 'ebike', 'loop', 'wandel'].indexOf(a.kind) < 0) { out.errors.push('garmin/' + f + ': onleesbaar'); return; }
     const say = (res) => { done[id] = 1; out.garmin.push({ id, d: a.d, kind: a.kind, min: a.min, res }); };
     if (cut && a.d < cut) return say('te oud, overgeslagen');
     if (WHO && a.min < 5) return say('te kort, overgeslagen');
+    // Wandeling: eigen lijst (state.walks), telt nergens als training. Zonder CORE.addWalk (oude app): volgende ronde opnieuw.
+    if (a.kind === 'wandel') {
+      if (!CORE.addWalk) return; if (a.min < 5) return say('te kort, overgeslagen');
+      const res = CORE.addWalk(st, a); if (res === 'nieuw' || res === 'aangevuld') out.changed = true; return say(res || 'onleesbaar');
+    }
     if (a.kind === 'loop') {
       if (!Array.isArray(st.rides)) st.rides = [];
       // Zelfde loop al met de hand of via intervals.icu in de app: aanvullen met de cijfers van het horloge; RPE, kar en notitie blijven.
@@ -131,6 +136,7 @@ if (WHO && CORE.modOn(st, 'studio') && fs.existsSync('mails')) {
   const mn = (s) => { const m = /T(\d\d):(\d\d)/.exec(String(s || '')); return m ? +m[1] * 60 + +m[2] : null; };
   fs.readdirSync(gd).filter((f) => /^\d+\.json$/.test(f)).sort().forEach((f) => {
     let a = null; try { a = JSON.parse(fs.readFileSync(path.join(gd, f), 'utf8')); } catch (e) { return; }
+    if (a.kind === 'wandel') return;
     const id = 'gc-' + f.slice(0, -5), v = {};
     if (Number.isInteger(a.rpe) && a.rpe >= 1 && a.rpe <= 10) v.rpe = a.rpe;
     if (Number.isInteger(a.gv) && a.gv >= 1 && a.gv <= 5) v.gv = a.gv;
