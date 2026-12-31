@@ -214,6 +214,8 @@ if (out.lib || !st.rijLib || st.rijLib.sig !== sig) {
   if (!st.rijLib || st.rijLib.sig !== sig || st.rijLib.via !== 'github') { st.rijLib = { sig, at: new Date().toISOString(), via: 'github' }; out.changed = true; }
 }
 })();
+// Elke ronde: wanneer er laatst nagekeken is, ook zonder nieuws (Souplesse toont dit op het Overzicht, CORE.freshness).
+st.checkAt = new Date().toISOString(); out.changed = true;
 fs.writeFileSync(doneFile, JSON.stringify(done, null, 1));
 const delta = {};
 Object.keys(st).forEach((k) => { if (JSON.stringify(st[k]) !== JSON.stringify(orig[k])) delta[k] = st[k]; });
